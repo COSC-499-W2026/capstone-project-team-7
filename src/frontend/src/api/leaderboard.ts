@@ -1,4 +1,5 @@
 import { SessionEndedError } from './sessionEnded'
+import { apiRequest } from './request'
 
 export interface LeaderboardEntry {
   rank: number
@@ -22,4 +23,15 @@ export function getLeaderboard(classId: string): Promise<LeaderboardEntry[]> {
 
 export function getClassLeaderboard(classId: string): Promise<LeaderboardEntry[]> {
   return loadLeaderboard('teacher', classId)
+}
+
+export interface GuestRun {
+  rank: number
+  duration_ms: number
+}
+
+export async function getGuestRuns(language: string, difficulty: string): Promise<GuestRun[]> {
+  const query = new URLSearchParams({ language_code: language, difficulty })
+  const response = await apiRequest(`/api/guest-runs?${query}`, undefined, { fallback: 'Could not load guest runs, please try again' })
+  return response.json() as Promise<GuestRun[]>
 }

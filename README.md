@@ -320,6 +320,10 @@ Equal scores share ranks (1, 1, 3), ordered by username within ties.
 Errors: 401 unauthenticated, 403 wrong role/not enrolled, 404 class missing, 422 invalid UUID, 503 database unavailable.
 Tests: `python -m pytest tests/backend/test_student_leaderboard.py -q` (set `TEST_DATABASE_URL` for SQL coverage).
 
+### Fastest guest runs
+
+Teachers and admins can open **Fastest guest runs** from their dashboards and choose a language and difficulty. `GET /api/guest-runs?language_code=fr&difficulty=basic` returns up to ten completed guest runs for that group, fastest first, with rank and elapsed milliseconds. Equal completion times share a rank.
+
 ### My progress API
 
 `GET /api/student/debrief` returns `completed_hunts` and up to three `difficulties` for the signed-in student. Only finished, non-quit games count. A location is included when a completed hunt recorded more than one clue listen or more than one photo attempt; results are grouped by location, language and difficulty and ranked by extra attempts, then listens. Each result includes building, room number, language, difficulty, hunt count, total listens, total attempts and extra attempts. With no completed hunts, the count is zero and the list is empty. The endpoint returns 401 for an expired session, 403 for non-students and 503 when the database is unavailable. Vocabulary suggestions and the student-facing debrief are planned separately.

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { approveTeacher, reassignClass } from '../api/admin'
 import { logout } from '../api/logout'
 import { SessionEndedError } from '../api/sessionEnded'
+import GuestRuns from '../components/GuestRuns'
 
 export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -68,6 +69,7 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           <button type="submit">Reassign class</button>
         </fieldset>
       </form>
+      <GuestRuns onSessionEnded={onLogout} />
       <p><button disabled={busy} onClick={() => void run(logout, '')}>Log out</button></p>
     </main>
   )

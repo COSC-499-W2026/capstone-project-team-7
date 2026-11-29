@@ -10,6 +10,7 @@ from class_enrollment import router as class_enrollment_router
 from class_roster import router as class_roster_router
 from database import get_connection
 from game_session import router as game_session_router
+from guest_leaderboard import router as guest_leaderboard_router
 from hunt_progress import router as hunt_progress_router
 from game_listens import router as game_listens_router
 from student_progress import router as student_progress_router
@@ -61,6 +62,7 @@ app.include_router(teacher_leaderboard_router)
 app.include_router(teacher_report_router)
 app.include_router(student_enrollment_router)
 app.include_router(game_session_router)
+app.include_router(guest_leaderboard_router)
 app.include_router(hunt_progress_router)
 app.include_router(game_listens_router)
 app.include_router(student_progress_router)
