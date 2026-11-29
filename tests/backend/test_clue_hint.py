@@ -17,7 +17,7 @@ def hint_client(monkeypatch):
         "latitude": 49.94, "longitude": -119.4,
     }
     monkeypatch.setattr(game_session, "current_location", lambda *_: location)
-    app.dependency_overrides[game_session.require_student] = lambda: {"id": uuid4()}
+    app.dependency_overrides[game_session.require_player] = lambda: {"id": uuid4(), "role": "student"}
     with TestClient(app) as client:
         yield client, game_id, location
     app.dependency_overrides.clear()

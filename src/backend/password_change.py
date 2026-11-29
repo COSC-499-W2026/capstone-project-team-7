@@ -41,6 +41,8 @@ def replace_password(user_id, info: PasswordChangeRequest):
 
 @router.post("/change-password", summary="Change your password and sign out of all sessions")
 def change_password(info: PasswordChangeRequest, response: Response, user=Depends(current_user)):
+    if user["role"] == "guest":
+        raise HTTPException(status_code=403, detail="An account is required to change a password")
     try:
         replace_password(user["id"], info)
     except (psycopg.Error, RuntimeError):

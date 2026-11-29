@@ -10,7 +10,7 @@ from test_auth import FakeConnection
 
 @pytest.fixture
 def client():
-    app.dependency_overrides[game_session.require_student] = lambda: {"id": uuid4(), "role": "student"}
+    app.dependency_overrides[game_session.require_player] = lambda: {"id": uuid4(), "role": "student"}
     with TestClient(app) as client:
         yield client
     app.dependency_overrides.clear()
@@ -41,7 +41,7 @@ def test_choices_select_pool_and_are_saved(client, monkeypatch, language, diffic
     assert response.json()["difficulty"] == difficulty
     assert response.json()["language_code"] == language
     assert ready_calls == [(language, difficulty)]
-    assert calls[0][1][1:] == (language, difficulty)
+    assert calls[0][1][1:] == (language, difficulty, None)
     assert {params[2] for _, params in calls[1:]} == set(ids)
 
 

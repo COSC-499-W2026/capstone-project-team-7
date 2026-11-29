@@ -29,7 +29,7 @@ def api(monkeypatch):
     monkeypatch.setattr(game_session, "get_connection", connection)
     monkeypatch.setattr(game_session, "award_badges", lambda connection, student_id: [])
     monkeypatch.setattr(answer_check, "extract_room_numbers", lambda photo: state.candidates)
-    app.dependency_overrides[game_session.require_student] = lambda: {"id": state.student, "role": "student"}
+    app.dependency_overrides[game_session.require_player] = lambda: {"id": state.student, "role": "student"}
     with TestClient(app, base_url="https://testserver") as client:
         def submit(**changes):
             reading = dict(latitude=49.94, longitude=-119.4, accuracy=10,
@@ -52,7 +52,7 @@ def test_photo_matches_owned_target_and_awards_only_correct_answers(api, buildin
     response = api.submit()
     assert response.status_code == 200 and response.json()["correct"] == correct
     assert response.json()["points_awarded"] == response.json()["total_points"] == (10 if correct else 0)
-    assert api.queries[0][1][1] == api.student and api.queries[2][1][-2:] == (api.student, 1)
+    assert api.queries[0][1][1] == api.student and api.queries[2][1][-3:] == (api.student, None, 1)
     assert api.queries[1][1][-1] == api.location["location_id"]
     assert api.queries[2][1][2] == (10 if correct else 0)
 

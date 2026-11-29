@@ -13,7 +13,7 @@ import game_session
 from database import get_connection
 from main import app
 from migrate import apply_migrations
-from student_enrollment import require_student
+from auth import require_player
 from test_game_session import add_clips
 from utils.passwords import hash_password
 
@@ -150,7 +150,7 @@ def test_a_teacher_gets_403(users, client):
 def test_database_down_gives_503(client, monkeypatch):
     def unavailable():
         raise psycopg.OperationalError("secret details")
-    app.dependency_overrides[require_student] = lambda: {"id": uuid4(), "role": "student"}
+    app.dependency_overrides[require_player] = lambda: {"id": uuid4(), "role": "student"}
     monkeypatch.setattr(game_session, "get_connection", unavailable)
     response = client.post(f"/api/game/{uuid4()}/listen")
     assert response.status_code == 503
