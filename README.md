@@ -400,6 +400,7 @@ Fewer than 5 ready locations returns 409 `"Not enough locations for this languag
 Missing/invalid/expired sessions return 401, teachers and admins get 403, and database failures return 503. Deleting a student keeps their games with no student linked.
 
 `POST /api/auth/guest` accepts an empty JSON object and starts a 24-hour cookie session. Guests can play standalone games using the game API. Guest runs retain their completion time, and guests cannot earn badges, join classes, or access class leaderboards.
+On the login page, choose **Play as Guest** and select a language and difficulty. Use **Resume** to return to an unfinished game during the same guest session. The finish screen shows your completion time, and **End guest session** returns you to the login page.
 
 Run `python -m pytest tests/backend/test_game_session.py tests/backend/test_start_game_choices.py tests/backend/test_ready_locations.py -v` with `TEST_DATABASE_URL` set.
 

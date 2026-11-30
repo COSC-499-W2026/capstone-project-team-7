@@ -1,7 +1,7 @@
 // Asks the backend who is logged in, so a page refresh doesn't log the user out.
 
 export interface CurrentUser {
-  email: string
+  email: string | null
   first_name: string
   role: string
   redirect_to: string
