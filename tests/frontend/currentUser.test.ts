@@ -29,6 +29,13 @@ test('no login or an expired login returns nobody', async () => {
   expect(await getCurrentUser()).toBeNull()
 })
 
+test('restores an active guest session without an email', async () => {
+  const guest = { email: null, first_name: 'Guest', role: 'guest', redirect_to: '/guest' }
+  fakeBackend(200, guest)
+
+  await expect(getCurrentUser()).resolves.toEqual(guest)
+})
+
 test('a server problem returns nobody so the login page still shows', async () => {
   fakeBackend(503)
 

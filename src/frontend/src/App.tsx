@@ -8,6 +8,7 @@ import BadgesPage from './pages/BadgesPage'
 import LeaderboardPage from './pages/LeaderboardPage'
 import FinishedScreen from './pages/FinishedScreen'
 import GameScreen from './pages/GameScreen'
+import GuestDashboard from './pages/GuestDashboard'
 import CreateAccountPage from './pages/CreateAccountPage'
 import LoginPage from './pages/LoginPage'
 import PhotoSubmitPage from './pages/PhotoSubmitPage'
@@ -139,6 +140,10 @@ export default function App() {
         onSessionEnded={sessionEnded}
       />
     )
+  }
+
+  if (role === 'guest') {
+    return <GuestDashboard onOpenGame={setGame} onSessionEnded={sessionEnded} />
   }
 
   if (role === 'student' && showLeaderboard) {
