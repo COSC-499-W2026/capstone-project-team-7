@@ -8,6 +8,7 @@ import ClassLeaderboard from '../components/ClassLeaderboard'
 import AssignHuntForm from '../components/AssignHuntForm'
 import ClueAudioForm from '../components/ClueAudioForm'
 import OwnClips from '../components/OwnClips'
+import GuestRuns from '../components/GuestRuns'
 import { languageName } from '../utils/languageName'
 import ClassReportPage from './ClassReportPage'
 
@@ -71,6 +72,7 @@ export default function TeacherDashboard({ onLogout }: { onLogout: () => void })
         setClasses((items) => [...(items ?? []), classroom])
         setSelectedId(classroom.id)
       }} />
+      <GuestRuns onSessionEnded={onLogout} />
       <p><button onClick={handleLogout} disabled={busy}>Log out</button></p>
     </main>
   )

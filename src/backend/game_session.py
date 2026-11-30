@@ -26,10 +26,11 @@ from utils.request_body import read_limited_body
 from utils.scoring import points_for_attempt, points_for_difficulty
 
 router = APIRouter(prefix="/api/game", tags=["game"])
+GameLanguage = Literal["zh", "fr", "de", "ja", "ko", "es"]
 
 class StartGameRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    language_code: Literal["zh", "fr", "de", "ja", "ko", "es"] = "fr"
+    language_code: GameLanguage = "fr"
     difficulty: Difficulty = Difficulty.BASIC
 
 

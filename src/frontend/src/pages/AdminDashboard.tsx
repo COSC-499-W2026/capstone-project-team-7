@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { approveTeacher, deleteAdmin, getOtherAdmins, reassignClass, type AdminAccount } from '../api/admin'
 import { logout } from '../api/logout'
 import { SessionEndedError } from '../api/sessionEnded'
+import GuestRuns from '../components/GuestRuns'
 
 export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -98,6 +99,7 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           <button type="submit">Reassign class</button>
         </fieldset>
       </form>
+      <GuestRuns onSessionEnded={onLogout} />
       <form onSubmit={submitDeletion}>
         <fieldset disabled={busy || !admins.length}>
           <legend>Delete an admin account</legend>

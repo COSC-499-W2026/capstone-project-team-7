@@ -1,11 +1,13 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { getClassLeaderboard, getLeaderboard } from '../../src/frontend/src/api/leaderboard'
+import { getClassLeaderboard, getGuestRuns, getLeaderboard } from '../../src/frontend/src/api/leaderboard'
 import { SessionEndedError } from '../../src/frontend/src/api/sessionEnded'
 import LeaderboardPage from '../../src/frontend/src/pages/LeaderboardPage'
 import ClassLeaderboard from '../../src/frontend/src/components/ClassLeaderboard'
 import LeaderboardTable from '../../src/frontend/src/components/LeaderboardTable'
+import AdminDashboard from '../../src/frontend/src/pages/AdminDashboard'
+import TeacherDashboard from '../../src/frontend/src/pages/TeacherDashboard'
 
 const classroom = { id: 'c1', name: 'French 101', language_code: 'fr' }
 const entries = [
@@ -67,4 +69,22 @@ test('the teacher dashboard leaderboard starts by loading', () => {
   }))
   expect(html).toContain('<h2>Class leaderboard</h2>')
   expect(html).toContain('Loading leaderboard...')
+})
+
+test('requests guest ranks for the selected language and difficulty', async () => {
+  const runs = [{ rank: 1, duration_ms: 75_230 }]
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => runs })
+  vi.stubGlobal('fetch', fetchMock)
+  await expect(getGuestRuns('es', 'expert')).resolves.toEqual(runs)
+  expect(fetchMock).toHaveBeenCalledWith('/api/guest-runs?language_code=es&difficulty=expert', undefined)
+})
+
+test.each([401, 503])('handles guest leaderboard HTTP failure %s', async (status) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }))
+  await expect(getGuestRuns('fr', 'basic')).rejects.toThrow(status === 401 ? SessionEndedError : 'Could not load guest runs')
+})
+
+test.each([TeacherDashboard, AdminDashboard])('offers guest ranks on a staff dashboard', (Dashboard) => {
+  const html = renderToStaticMarkup(createElement(Dashboard, { onLogout: vi.fn() }))
+  expect(html).toContain('aria-expanded="false">Fastest guest runs</button>')
 })
