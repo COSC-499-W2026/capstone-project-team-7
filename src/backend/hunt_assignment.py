@@ -1,5 +1,6 @@
 """Teachers assign a hunt to a class they own."""
 
+from collections import Counter
 from datetime import date
 from uuid import UUID
 
@@ -12,7 +13,7 @@ from difficulties import Difficulty
 from schemas import RequiredText
 from teacher_access import database_unavailable, owned_class, require_teacher, teacher_connection
 from utils.location_picker import LOCATIONS_PER_HUNT
-from utils.ready_locations import ready_location_ids
+from utils.ready_locations import ready_location_ids, ready_locations
 from teacher_clips import own_clips
 
 router = APIRouter(prefix="/api/teacher/classes", tags=["teacher"])
@@ -127,10 +128,12 @@ def assign_hunt(class_id: UUID, info: HuntAssignmentRequest, user=Depends(requir
 @router.get("/{class_id}/hunt-buildings", summary="List building choices for a Basic hunt")
 def list_hunt_buildings(class_id: UUID, access=Depends(teacher_connection)):
     connection, teacher_id = access
-    if not owned_class(connection, class_id, teacher_id):
+    classroom = owned_class(connection, class_id, teacher_id)
+    if not classroom:
         raise HTTPException(status_code=404, detail="Class not found")
-    rows = connection.execute("SELECT DISTINCT building FROM locations ORDER BY building").fetchall()
-    return [row["building"] for row in rows]
+    locations = ready_locations(connection, classroom["language_code"], Difficulty.BASIC)
+    counts = Counter(location["building"] for location in locations)
+    return sorted(building for building, count in counts.items() if count >= LOCATIONS_PER_HUNT)
 
 
 @router.get("/{class_id}/hunts", summary="List the hunts assigned to a class you own, newest first")

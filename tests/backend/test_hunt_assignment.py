@@ -277,10 +277,12 @@ def test_assignment_rejects_a_building_with_too_few_ready_locations(access_db, c
     assert assigned_hunts() == []
 
 
-def test_teacher_lists_buildings_for_owned_class(access_db, client):
+def test_teacher_lists_only_buildings_with_enough_ready_locations(access_db, client):
     login(client)
-    assert client.get(f"/api/teacher/classes/{access_db}/hunt-buildings").json() == ["COM", "LIB"]
+    assert client.get(f"/api/teacher/classes/{access_db}/hunt-buildings").json() == ["COM"]
     assert client.get(f"/api/teacher/classes/{other_teachers_class()}/hunt-buildings").status_code == 404
+
+
 def test_hunt_saves_and_lists_clip_choices(access_db, client):
     com, ask = add_location("COM", "316"), add_location("ASC", "140")
     com_clip, ask_clip = add_clip(com), add_clip(ask)

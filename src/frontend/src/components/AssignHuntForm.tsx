@@ -130,7 +130,7 @@ export default function AssignHuntForm({ classId, disabled, onSessionEnded }: Pr
               {buildings?.map((code) => <option key={code} value={code}>{code}</option>)}
             </select></p>
           {buildingsError && <p role="alert">{buildingsError}</p>}
-          {buildings?.length === 0 && <p>No buildings are available.</p>}
+          {buildings?.length === 0 && <p>No single building has enough ready locations.</p>}
         </>}
         <p><label htmlFor="hunt-due-date">Due date (optional) </label>
           <input id="hunt-due-date" type="date" min={today} value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={disabled || saving} /></p>
