@@ -12,6 +12,12 @@ export interface AssignedHunt {
   due_date: string | null
 }
 
+// A room that plays one of the teacher's own clips instead of the default.
+export interface HuntClipChoice {
+  location_id: string
+  clip_id: string
+}
+
 // dueDate is "YYYY-MM-DD", or "" when the teacher leaves it empty.
 export async function assignHunt(classId: string, difficulty: string, dueDate: string, building?: string): Promise<AssignedHunt> {
   const res = await fetch(`/api/teacher/classes/${encodeURIComponent(classId)}/hunts`, {
@@ -30,6 +36,18 @@ export async function assignHunt(classId: string, difficulty: string, dueDate: s
   if (res.status === 409) {
     const { detail } = await res.json()
     throw new Error(detail)
+export async function assignHunt(classId: string, difficulty: string, dueDate: string,
+  clips: HuntClipChoice[] = []): Promise<AssignedHunt> {
+  const res = await fetch(`/api/teacher/classes/${encodeURIComponent(classId)}/hunts`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ difficulty, due_date: dueDate || null, ...(clips.length && { clips }) }),
+  }).catch(() => { throw new Error('Could not assign the hunt, please try again') })
+
+  if (res.status === 401) throw new SessionEndedError()
+  // A clip the hunt can't use has a message; a bad due date is a list.
+  if (res.status === 422) {
+    const body = await res.json().catch(() => null)
+    throw new Error(typeof body?.detail === 'string' ? body.detail : "Due date can't be in the past")
   }
   if (res.status === 403 || res.status === 404) throw new Error("You can't assign hunts to this class")
   if (!res.ok) throw new Error('Could not assign the hunt, please try again')
@@ -45,6 +63,10 @@ export async function getHuntBuildings(classId: string): Promise<string[]> {
   if (!res.ok) throw new Error('Could not load buildings, please try again')
 
   return res.json() as Promise<string[]>
+export interface HuntClip extends HuntClipChoice {
+  building: string
+  room_number: string
+  label: string
 }
 
 export interface ClassHunt {
@@ -53,6 +75,7 @@ export interface ClassHunt {
   building: string | null
   due_date: string | null
   assigned_at: string
+  clips: HuntClip[]
 }
 
 // The hunts already assigned to one of the teacher's classes, newest first.
