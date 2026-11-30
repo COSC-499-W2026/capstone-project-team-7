@@ -192,9 +192,12 @@ Frontend: `components/HuntClipChoices.tsx` (new), `AssignHuntForm.tsx`, `api/ass
 | #280 Hardest levels and CSV | Gamu | Total plays and attempts ranked how often a room was picked, not how hard it was | Changes requested, fixed, approved, merged |
 | #282 Report screen | Gamu | Good work, with helpful screenshots | Approved, merged |
 | #284 Teacher leaderboard | Gamu | It doesn't update when the roster changes. Not worth fixing now, since the page is redone in Milestone 2 | Approved, merged |
-| #298 Single-building Basic hunts | Dan | A building shouldn't be required, so teachers keep flexibility. Migration `021` is taken, so use `022` | Changes requested, open |
-| #300 Admin deletes an admin | Dan | Good reuse, and it catches the edge case | Approved, open |
-| #302 Student edits name | Dan | Looks good; the frontend still needs to offer it | Approved, open |
+| #298 Single-building Basic hunts | Dan | A building shouldn't be required, so teachers keep flexibility when creating hunts. Migration `021` was taken, so use `022`. On re-review, noted `022` had since been taken too, which doesn't block since filenames are unique | Changes requested, fixed, approved, merged |
+| #300 Admin deletes an admin | Dan | Good reuse, and it catches the edge case | Approved, merged |
+| #302 Student edits name | Dan | Looks good; the frontend still needs to offer it | Approved, merged |
+| #304 Guest gameplay | Madiba | Good work. A follow-up should clean up guest sessions and data, probably with a recurring job | Approved, merged |
+| #306 Play as Guest screen | Madiba | Well structured. Guests can't reach badges or the store. I want to test it from my phone once it's on the dev server | Approved, merged |
+| #308 Fastest guest runs | Madiba | Well done and well explained in the PR description | Approved, merged |
 
 ---
 
