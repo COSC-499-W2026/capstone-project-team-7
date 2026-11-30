@@ -85,9 +85,8 @@ export default function AssignHuntForm({ classId, disabled, onSessionEnded }: Pr
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    if (difficulty === 'basic' && !building) return
     run(async () => {
-      await assignHunt(classId, difficulty, dueDate, difficulty === 'basic' ? building : undefined)
+      await assignHunt(classId, difficulty, dueDate, difficulty === 'basic' ? building || undefined : undefined)
       setBuilding('')
       setDifficulty('basic')
       setDueDate('')
@@ -108,10 +107,10 @@ export default function AssignHuntForm({ classId, disabled, onSessionEnded }: Pr
             {DIFFICULTIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></p>
         {difficulty === 'basic' && <>
-          <p><label htmlFor="hunt-building">Building </label>
+          <p><label htmlFor="hunt-building">Building (optional) </label>
             <select id="hunt-building" value={building} onChange={(e) => setBuilding(e.target.value)}
-              required disabled={disabled || saving || !buildings?.length}>
-              <option value="">{buildings === null && !buildingsError ? 'Loading buildings...' : 'Choose a building'}</option>
+              disabled={disabled || saving || !buildings?.length}>
+              <option value="">{buildings === null && !buildingsError ? 'Loading buildings...' : 'Any building'}</option>
               {buildings?.map((code) => <option key={code} value={code}>{code}</option>)}
             </select></p>
           {buildingsError && <p role="alert">{buildingsError}</p>}
@@ -121,7 +120,7 @@ export default function AssignHuntForm({ classId, disabled, onSessionEnded }: Pr
           <input id="hunt-due-date" type="date" min={today} value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={disabled || saving} /></p>
         {error && <p role="alert">{error}</p>}
         {message && <p role="status">{message}</p>}
-        <button type="submit" disabled={disabled || saving || (difficulty === 'basic' && !building)}>{saving ? 'Assigning hunt...' : 'Assign hunt'}</button>
+        <button type="submit" disabled={disabled || saving}>{saving ? 'Assigning hunt...' : 'Assign hunt'}</button>
       </form>
       <h3>Currently assigned</h3>
       <p><label><input type="checkbox" checked={showPastDue} onChange={(e) => setShowPastDue(e.target.checked)} /> Show past-due hunts</label></p>

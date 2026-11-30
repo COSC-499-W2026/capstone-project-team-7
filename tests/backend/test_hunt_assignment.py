@@ -25,8 +25,6 @@ def other_teachers_class():
 
 def assign(client, class_id, **body):
     body = {"difficulty": "basic", **body}
-    if body["difficulty"] == "basic":
-        body.setdefault("building", "COM")
     return client.post(URL.format(class_id), json=body)
 
 
@@ -60,13 +58,21 @@ def building_locations(access_db, monkeypatch, tmp_path):
 
 def test_teacher_assigns_basic_hunt_with_class_language(access_db, client):
     login(client)
-    response = assign(client, access_db)
+    response = assign(client, access_db, building="COM")
     assert response.status_code == 201
     body = response.json()
     assert body == {"id": body["id"], "class_id": access_db, "language_code": "fr",
                     "difficulty": "basic", "due_date": None, "building": "COM"}
     assert [(str(row["class_id"]), row["language_code"], row["difficulty"], row["due_date"], row["building"])
             for row in assigned_hunts()] == [(access_db, "fr", "basic", None, "COM")]
+
+
+def test_teacher_assigns_basic_hunt_without_a_building(access_db, client):
+    login(client)
+    response = assign(client, access_db)
+    assert response.status_code == 201
+    assert response.json()["building"] is None
+    assert assigned_hunts()[0]["building"] is None
 
 
 def test_teacher_assigns_hunt_with_future_due_date(access_db, client):
@@ -119,7 +125,8 @@ def test_missing_class_is_not_found(access_db, client):
 @pytest.mark.parametrize("body", [{}, {"difficulty": "impossible"}, {"difficulty": None},
                                   {"difficulty": "basic", "language_code": "es"},
                                   {"difficulty": "basic", "due_date": "not-a-date", "building": "COM"},
-                                  {"difficulty": "basic"}, {"difficulty": "advanced", "building": "COM"}])
+                                  {"difficulty": "basic", "building": ""},
+                                  {"difficulty": "advanced", "building": "COM"}])
 def test_invalid_body_is_rejected(access_db, client, body):
     login(client)
     assert client.post(URL.format(access_db), json=body).status_code == 422
@@ -146,7 +153,7 @@ def test_requires_teacher(access_db, client, role, status):
 def test_teacher_lists_class_hunts_newest_first(access_db, client):
     login(client)
     due_date = (date.today() + timedelta(days=7)).isoformat()
-    assign(client, access_db)
+    assign(client, access_db, building="COM")
     assign(client, access_db, difficulty="expert", due_date=due_date)
     response = client.get(URL.format(access_db))
     assert response.status_code == 200

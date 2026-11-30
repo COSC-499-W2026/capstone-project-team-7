@@ -25,8 +25,6 @@ class HuntAssignmentRequest(BaseModel):
 
     @model_validator(mode="after")
     def building_matches_difficulty(self):
-        if self.difficulty == Difficulty.BASIC and self.building is None:
-            raise ValueError("Choose a building for a Basic hunt")
         if self.difficulty != Difficulty.BASIC and self.building is not None:
             raise ValueError("Building selection is only available for Basic hunts")
         return self

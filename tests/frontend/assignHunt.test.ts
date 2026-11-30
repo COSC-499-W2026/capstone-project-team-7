@@ -18,11 +18,11 @@ test('assigns a hunt to the class and returns it', async () => {
   })
 })
 
-test('sends the selected building and an empty due date as null', async () => {
+test.each([undefined, 'COM'])('sends an optional building (%s) and an empty due date as null', async (building) => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({}) })
   vi.stubGlobal('fetch', fetchMock)
-  await assignHunt('c1', 'basic', '', 'COM')
-  expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ difficulty: 'basic', due_date: null, building: 'COM' }))
+  await assignHunt('c1', 'basic', '', building)
+  expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ difficulty: 'basic', due_date: null, building }))
 })
 
 test('expired sessions request a return to login', async () => {
@@ -43,12 +43,13 @@ test('network failures explain that the teacher can retry', async () => {
   await expect(assignHunt('c1', 'basic', '')).rejects.toThrow('Could not assign the hunt, please try again')
 })
 
-test('form offers three difficulties, an optional due date and an assign button', () => {
+test('form allows assigning a Basic hunt while optional buildings are loading', () => {
   const html = renderToStaticMarkup(createElement(AssignHuntForm, { classId: 'c1', disabled: false, onSessionEnded: vi.fn() }))
   expect(html.match(/<option /g)).toHaveLength(4)
   expect(html).toContain('type="date"')
   expect(html).toContain('id="hunt-building"')
-  expect(html).toContain('<button type="submit" disabled="">Assign hunt</button>')
+  expect(html).toContain('Building (optional)')
+  expect(html).toContain('<button type="submit">Assign hunt</button>')
 })
 
 test('lists the hunts already assigned to the class', async () => {
