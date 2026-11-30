@@ -157,6 +157,8 @@ Screenshots of the UI for each frontend PR are in the PR descriptions on GitHub.
 
 ## Code reviews for teammates
 
+Ashish's clip PRs (#286–#296) all merged into `main` on November 28–29.
+
 **PR #286: Table and file storage for teachers' own location clips (Ashish)**
 
 - I approved, and pointed out that `game_session_locations.clip_id` only references the clip's id, so a game could save a clip recorded for a different room. `hunt_clips` already blocks this with a composite key, so I suggested doing the same here.
@@ -165,12 +167,24 @@ Screenshots of the UI for each frontend PR are in the PR descriptions on GitHub.
 
 - I approved, and flagged for the later hunt-clips PR that retiring a clip leaves its `hunt_clips` rows, so game start would need to skip retired clips.
 
+**PR #292: Teachers choose clips in hunts, backend (Ashish)**
+
+- I approved. It covers the checks I asked about on #286: another teacher's clip, the wrong room, the wrong language or difficulty, and retired clips are all rejected, and one bad choice rejects the whole hunt.
 
 **PR #294: Play teacher-chosen clips in hunts (Ashish)**
 
-- I agreed with Dan's requested change: after an admin reassigns a class, the new teacher could see the old teacher's private clip labels. I suggested the fix (`AND clip.created_by = %s` with the teacher's id) and a reassignment test, and Ashish added both. I also flagged that an old hunt still plays the previous teacher's clip, which seemed fine.
+- I agreed with Dan's requested change: after an admin reassigns a class, the new teacher could see the old teacher's private clip labels. I suggested the fix (`AND clip.created_by = %s` with the teacher's id) and a reassignment test, and Ashish added both. I
 
 **PR #296: Teachers choose clips in the assign hunt form (Ashish)**
 
 - I approved, and asked Ashish to pull in Dan's privacy fix from #294 before merging. I also suggested a note that a chosen clip only plays if its room is one of the student's 5 random rooms, and reloading clips after one is added in My clips.
+
+**PR #298: Basic hunts in a single building (Dan)**
+
+- I approved after the tests passed, with two suggestions: let teachers pick "any building" for Basic hunts instead of making a building required, and only list buildings that have 5 ready locations.
+
+**PR #300: Admins delete other admins (Dan)**
+
+- I approved. It blocks deleting yourself and the last admin, and ends the deleted admin's sessions.
+
 
