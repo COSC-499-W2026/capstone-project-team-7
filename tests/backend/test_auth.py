@@ -200,7 +200,7 @@ def test_login_with_unknown_role_is_refused_without_session(monkeypatch):
 
 
 def test_me_with_unknown_role_is_refused(monkeypatch):
-    user = {"id": uuid4(), "email": "user@example.com", "first_name": "Ada", "role": "guest"}
+    user = {"id": uuid4(), "email": "user@example.com", "first_name": "Ada", "role": "unknown"}
     monkeypatch.setattr(auth, "get_connection", FakeConnection(user))
 
     response = me()

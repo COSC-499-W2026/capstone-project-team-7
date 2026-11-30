@@ -27,9 +27,9 @@ def audio_client(monkeypatch, tmp_path):
 
 
 def set_location(monkeypatch, difficulty, user):
-    def location(game_id, student_id):
+    def location(game_id, player):
         assert game_id == GAME_ID
-        assert student_id == user["id"]
+        assert player == user
         return {"language_code": "fr", "building": "COM", "room_number": "316", "difficulty": difficulty}
     monkeypatch.setattr(game_session, "current_location", location)
 

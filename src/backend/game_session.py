@@ -8,12 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from auth import require_player
 from badges import award_badges
 from database import get_connection
 from difficulties import Difficulty
 from proximity import LocationReading, ProximityTarget, check_proximity
 from pydantic import ValidationError
-from student_enrollment import require_student
 from teacher_access import database_unavailable
 from utils.answer_check import check_answer
 from utils.answer_location import validate_answer_location
@@ -34,8 +34,13 @@ class StartGameRequest(BaseModel):
 
 
 @router.post("/start", status_code=201, summary="Start a game with five random locations")
-def start_game(info: StartGameRequest = StartGameRequest(), user=Depends(require_student)):
-    return create_game(user["id"], info)
+def start_game(info: StartGameRequest = StartGameRequest(), user=Depends(require_player)):
+    student_id, guest_id = player_ids(user)
+    return create_game(student_id, info, guest_id=guest_id)
+
+
+def player_ids(user):
+    return (None, user["id"]) if user["role"] == "guest" else (user["id"], None)
 
 
 def hunt_clip_ids(connection, hunt_id, location_ids):
@@ -51,15 +56,14 @@ def hunt_clip_ids(connection, hunt_id, location_ids):
     return {row["location_id"]: row["clip_id"] for row in rows}
 
 
-def create_game(student_id, info: StartGameRequest, hunt_id=None):
-    """Start a game for the student. hunt_id links it to an assigned hunt; normal games have none."""
+def create_game(student_id, info: StartGameRequest, hunt_id=None, *, guest_id=None):
     try:
         with get_connection() as connection:
             location_ids = pick_locations(ready_location_ids(connection, info.language_code, info.difficulty))
             game = connection.execute(
-                """INSERT INTO game_sessions (student_id, language_code, difficulty)
-                VALUES (%s, %s, %s) RETURNING id, language_code, difficulty, current_position""",
-                (student_id, info.language_code, info.difficulty.value),
+                """INSERT INTO game_sessions (student_id, language_code, difficulty, guest_id)
+                VALUES (%s, %s, %s, %s) RETURNING id, language_code, difficulty, current_position""",
+                (student_id, info.language_code, info.difficulty.value, guest_id),
             ).fetchone()
             # Same transaction as the insert, so a hunt game is never saved without its hunt.
             if hunt_id is not None:
@@ -86,21 +90,21 @@ def create_game(student_id, info: StartGameRequest, hunt_id=None):
 
 
 @router.get("/ongoing", summary="Your unfinished games, newest first")
-def ongoing_games(user=Depends(require_student)):
+def ongoing_games(user=Depends(require_player)):
     try:
         with get_connection() as connection:
             games = connection.execute(
                 """SELECT id AS game_id, language_code, difficulty, current_position, started_at
-                FROM game_sessions WHERE student_id = %s AND finished_at IS NULL AND quit_at IS NULL
+                FROM game_sessions WHERE (student_id = %s OR guest_id = %s) AND finished_at IS NULL AND quit_at IS NULL
                 ORDER BY started_at DESC, id""",
-                (user["id"],),
+                player_ids(user),
             ).fetchall()
     except (psycopg.Error, RuntimeError):
         raise database_unavailable() from None
     return [{**game, "total_locations": LOCATIONS_PER_HUNT} for game in games]
 
 
-def current_location(game_id, student_id):
+def current_location(game_id, user):
     """The location at the game's current position, or a 404/409/503 error."""
     try:
         with get_connection() as connection:
@@ -117,8 +121,8 @@ def current_location(game_id, student_id):
                     AND game_session_locations.position = game_sessions.current_position
                 JOIN locations ON locations.id = game_session_locations.location_id
                 LEFT JOIN location_clips AS clip ON clip.id = game_session_locations.clip_id
-                WHERE game_sessions.id = %s AND game_sessions.student_id = %s""",
-                (game_id, student_id),
+                WHERE game_sessions.id = %s AND (game_sessions.student_id = %s OR game_sessions.guest_id = %s)""",
+                (game_id, *player_ids(user)),
             ).fetchone()
     except (psycopg.Error, RuntimeError):
         raise database_unavailable() from None
@@ -133,19 +137,19 @@ def current_location(game_id, student_id):
 
 
 @router.post("/{game_id}/quit", summary="Quit one of your unfinished games; its points go back to 0")
-def quit_game(game_id: UUID, user=Depends(require_student)):
+def quit_game(game_id: UUID, user=Depends(require_player)):
     try:
         with get_connection() as connection:
             # One UPDATE, so a game can't be quit after it was finished or quit already.
             game = connection.execute(
                 """UPDATE game_sessions SET quit_at = now(), points = 0
-                WHERE id = %s AND student_id = %s AND finished_at IS NULL AND quit_at IS NULL
+                WHERE id = %s AND (student_id = %s OR guest_id = %s) AND finished_at IS NULL AND quit_at IS NULL
                 RETURNING id AS game_id, quit_at""",
-                (game_id, user["id"]),
+                (game_id, *player_ids(user)),
             ).fetchone()
             if game is None:
                 exists = connection.execute(
-                    "SELECT 1 FROM game_sessions WHERE id = %s AND student_id = %s", (game_id, user["id"]),
+                    "SELECT 1 FROM game_sessions WHERE id = %s AND (student_id = %s OR guest_id = %s)", (game_id, *player_ids(user)),
                 ).fetchone()
     except (psycopg.Error, RuntimeError):
         raise database_unavailable() from None
@@ -158,8 +162,8 @@ def quit_game(game_id: UUID, user=Depends(require_student)):
 
 
 @router.get("/{game_id}/clue", summary="The current clue: the building and where to get its audio")
-def current_clue(game_id: UUID, user=Depends(require_student)):
-    location = current_location(game_id, user["id"])
+def current_clue(game_id: UUID, user=Depends(require_player)):
+    location = current_location(game_id, user)
     return clue_response(game_id, location)
 
 
@@ -180,8 +184,8 @@ def clue_response(game_id, location):
 
 @router.post("/{game_id}/skip", summary="Replace the current hunt location")
 def skip_location(game_id: UUID, position: Annotated[int, Query(ge=1, le=LOCATIONS_PER_HUNT)],
-                  revision: Annotated[int, Query(ge=0)], user=Depends(require_student)):
-    location = current_location(game_id, user["id"])
+                  revision: Annotated[int, Query(ge=0)], user=Depends(require_player)):
+    location = current_location(game_id, user)
     if (position, revision) != (location["current_position"], location["revision"]):
         raise HTTPException(status_code=409, detail="The clue has changed. Reload the hunt to continue.")
     try:
@@ -231,8 +235,8 @@ class HintReading(LocationReading):
 
 
 @router.get("/{game_id}/clue/hint", summary="Get a distance hint after five minutes on the current clue")
-def clue_hint(game_id: UUID, reading: Annotated[HintReading, Query()], user=Depends(require_student)):
-    location = current_location(game_id, user["id"])
+def clue_hint(game_id: UUID, reading: Annotated[HintReading, Query()], user=Depends(require_player)):
+    location = current_location(game_id, user)
     if (reading.position, reading.revision) != (location["current_position"], location["revision"]):
         raise HTTPException(status_code=409, detail="The clue has changed. Reload the hunt to continue.")
     if location["clue_elapsed_seconds"] < 300:
@@ -248,8 +252,8 @@ def clue_hint(game_id: UUID, reading: Annotated[HintReading, Query()], user=Depe
 
 
 @router.get("/{game_id}/clue/audio", summary="Play the audio for the current clue")
-def current_clue_audio(game_id: UUID, user=Depends(require_student)):
-    location = current_location(game_id, user["id"])
+def current_clue_audio(game_id: UUID, user=Depends(require_player)):
+    location = current_location(game_id, user)
     try:
         path = resolve_clip_path(location)
     except ValueError:
@@ -267,8 +271,8 @@ async def read_photo(request: Request):
 
 @router.post("/{game_id}/answer", summary="Submit a photo and GPS reading for the current spot")
 def submit_answer(game_id: UUID, reading: Annotated[LocationReading, Query()],
-                  user=Depends(require_student), photo=Depends(read_photo)):
-    location = current_location(game_id, user["id"])
+                  user=Depends(require_player), photo=Depends(read_photo)):
+    location = current_location(game_id, user)
     position = location["current_position"]
     validate_answer_location(reading, location)
     try:
@@ -300,16 +304,16 @@ def submit_answer(game_id: UUID, reading: Annotated[LocationReading, Query()],
                 SET current_position = LEAST(current_position + %s, %s), points = points + %s,
                     clue_started_at = CASE WHEN %s THEN now() ELSE clue_started_at END,
                     finished_at = CASE WHEN %s AND current_position = %s THEN now() ELSE finished_at END
-                WHERE id = %s AND student_id = %s AND current_position = %s AND finished_at IS NULL AND quit_at IS NULL
+                WHERE id = %s AND (student_id = %s OR guest_id = %s) AND current_position = %s AND finished_at IS NULL AND quit_at IS NULL
                 RETURNING current_position, finished_at, points,
                     FLOOR(EXTRACT(EPOCH FROM finished_at - started_at))::int AS final_time_seconds""",
                 (int(correct), LOCATIONS_PER_HUNT, awarded, correct, correct, LOCATIONS_PER_HUNT,
-                 game_id, user["id"], position),
+                 game_id, *player_ids(user), position),
             ).fetchone()
             if game is None:
                 raise HTTPException(status_code=409, detail="This spot was already answered")
             # Same transaction as the answer, so progress and badges are never out of step.
-            if correct:
+            if correct and user["role"] == "student":
                 award_badges(connection, user["id"])
     except (psycopg.Error, RuntimeError):
         raise database_unavailable() from None
