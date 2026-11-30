@@ -5,7 +5,7 @@ from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from database import get_connection
 from difficulties import Difficulty
@@ -29,14 +29,14 @@ class HuntAssignmentRequest(BaseModel):
     difficulty: Difficulty
     due_date: date | None = None
     building: RequiredText | None = None
+    clips: list[HuntClipChoice] = Field(
+        default=[], max_length=20, description="Rooms that play one of your clips; other rooms play the default")
 
     @model_validator(mode="after")
     def building_matches_difficulty(self):
         if self.difficulty != Difficulty.BASIC and self.building is not None:
             raise ValueError("Building selection is only available for Basic hunts")
         return self
-    clips: list[HuntClipChoice] = Field(
-        default=[], max_length=20, description="Rooms that play one of your clips; other rooms play the default")
 
     @field_validator("clips")
     @classmethod
@@ -111,17 +111,12 @@ def assign_hunt(class_id: UUID, info: HuntAssignmentRequest, user=Depends(requir
                         status_code=409,
                         detail=f"Choose a building with at least {LOCATIONS_PER_HUNT} ready locations for this class's language.",
                     )
-            return connection.execute(
+            check_clip_choices(connection, info.clips, user["id"], language, info.difficulty)
+            hunt = connection.execute(
                 """INSERT INTO assigned_hunts (class_id, language_code, difficulty, due_date, building)
                 VALUES (%s, %s, %s, %s, %s)
                 RETURNING id, class_id, language_code, difficulty, due_date, building""",
                 (class_id, language, info.difficulty.value, info.due_date, info.building),
-            check_clip_choices(connection, info.clips, user["id"], classroom["language_code"], info.difficulty)
-            hunt = connection.execute(
-                """INSERT INTO assigned_hunts (class_id, language_code, difficulty, due_date)
-                VALUES (%s, %s, %s, %s)
-                RETURNING id, class_id, language_code, difficulty, due_date""",
-                (class_id, classroom["language_code"], info.difficulty.value, info.due_date),
             ).fetchone()
             save_clip_choices(connection, hunt["id"], info.clips)
             return hunt
@@ -143,10 +138,8 @@ def list_hunts(class_id: UUID, access=Depends(teacher_connection)):
     connection, teacher_id = access
     if not owned_class(connection, class_id, teacher_id):
         raise HTTPException(status_code=404, detail="Class not found")
-    return connection.execute(
-        """SELECT id, difficulty, due_date, assigned_at, building FROM assigned_hunts
     hunts = connection.execute(
-        """SELECT id, difficulty, due_date, assigned_at FROM assigned_hunts
+        """SELECT id, difficulty, due_date, assigned_at, building FROM assigned_hunts
         WHERE class_id = %s ORDER BY assigned_at DESC, id""", (class_id,),
     ).fetchall()
     clips = hunt_clips(connection, [hunt["id"] for hunt in hunts], teacher_id)

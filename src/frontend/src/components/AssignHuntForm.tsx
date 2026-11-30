@@ -63,6 +63,7 @@ export default function AssignHuntForm({ classId, disabled, onSessionEnded }: Pr
         if (!current) return
         if (err instanceof SessionEndedError) onSessionEnded()
         else setBuildingsError((err as Error).message)
+      })
     setClips([])
     setClipsError('')
     getClips(classId).then((items) => { if (current) setClips(items) })
@@ -97,9 +98,11 @@ export default function AssignHuntForm({ classId, disabled, onSessionEnded }: Pr
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     run(async () => {
-      await assignHunt(classId, difficulty, dueDate, difficulty === 'basic' ? building || undefined : undefined)
+      await assignHunt(
+        classId, difficulty, dueDate, clipChoices(picks),
+        difficulty === 'basic' ? building || undefined : undefined,
+      )
       setBuilding('')
-      await assignHunt(classId, difficulty, dueDate, clipChoices(picks))
       setDifficulty('basic')
       setDueDate('')
       setPicks({})

@@ -21,7 +21,7 @@ test('assigns a hunt to the class and returns it', async () => {
 test.each([undefined, 'COM'])('sends an optional building (%s) and an empty due date as null', async (building) => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({}) })
   vi.stubGlobal('fetch', fetchMock)
-  await assignHunt('c1', 'basic', '', building)
+  await assignHunt('c1', 'basic', '', [], building)
   expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ difficulty: 'basic', due_date: null, building }))
 })
 
@@ -125,7 +125,7 @@ test('past-due hunts are hidden until the teacher ticks the box', () => {
 test('shows the server error when the selected building has too few ready rooms', async () => {
   const detail = "Choose a building with at least 5 ready locations for this class's language."
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ detail }) }))
-  await expect(assignHunt('c1', 'basic', '', 'LIB')).rejects.toThrow(detail)
+  await expect(assignHunt('c1', 'basic', '', [], 'LIB')).rejects.toThrow(detail)
 })
 
 
@@ -141,7 +141,7 @@ test('reports invalid due dates separately from invalid building selections', as
     .mockResolvedValueOnce({ status: 422, json: async () => ({ detail: [{ loc: ['body', 'due_date'] }] }) })
     .mockResolvedValueOnce({ status: 422, json: async () => ({ detail: [{ loc: ['body'] }] }) })
   vi.stubGlobal('fetch', fetchMock)
-  await expect(assignHunt('c1', 'basic', '2000-01-01', 'COM')).rejects.toThrow('Choose a valid due date')
+  await expect(assignHunt('c1', 'basic', '2000-01-01', [], 'COM')).rejects.toThrow('Choose a valid due date')
   await expect(assignHunt('c1', 'basic', '')).rejects.toThrow('Check the difficulty and building selection')
 })
 

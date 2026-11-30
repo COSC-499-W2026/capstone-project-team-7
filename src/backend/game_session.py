@@ -72,6 +72,7 @@ def create_game(student_id, info: StartGameRequest, hunt_id=None):
                     "UPDATE game_sessions SET hunt_id = %s, hunt_building = %s WHERE id = %s",
                     (hunt_id, building, game["id"]),
                 )
+            clip_ids = hunt_clip_ids(connection, hunt_id, location_ids)
             for position, location_id in enumerate(location_ids, start=1):
                 connection.execute(
                     """INSERT INTO game_session_locations (game_session_id, position, location_id, clip_id)
