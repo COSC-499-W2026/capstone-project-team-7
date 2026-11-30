@@ -63,5 +63,5 @@ test('a clip the hunt cannot use shows the server message', async () => {
 
 test('a bad due date still shows the due date message', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 422, json: async () => ({ detail: [{ loc: ['body', 'due_date'] }] }) }))
-  await expect(assignHunt('c1', 'basic', '2020-01-01')).rejects.toThrow("Due date can't be in the past")
+  await expect(assignHunt('c1', 'basic', '2020-01-01')).rejects.toThrow("Choose a valid due date")
 })

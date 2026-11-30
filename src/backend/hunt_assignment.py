@@ -1,15 +1,19 @@
 """Teachers assign a hunt to a class they own."""
 
+from collections import Counter
 from datetime import date
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from database import get_connection
 from difficulties import Difficulty
+from schemas import RequiredText
 from teacher_access import database_unavailable, owned_class, require_teacher, teacher_connection
+from utils.location_picker import LOCATIONS_PER_HUNT
+from utils.ready_locations import ready_location_ids, ready_locations
 from teacher_clips import own_clips
 
 router = APIRouter(prefix="/api/teacher/classes", tags=["teacher"])
@@ -25,8 +29,15 @@ class HuntAssignmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     difficulty: Difficulty
     due_date: date | None = None
+    building: RequiredText | None = None
     clips: list[HuntClipChoice] = Field(
         default=[], max_length=20, description="Rooms that play one of your clips; other rooms play the default")
+
+    @model_validator(mode="after")
+    def building_matches_difficulty(self):
+        if self.difficulty != Difficulty.BASIC and self.building is not None:
+            raise ValueError("Building selection is only available for Basic hunts")
+        return self
 
     @field_validator("clips")
     @classmethod
@@ -93,17 +104,36 @@ def assign_hunt(class_id: UUID, info: HuntAssignmentRequest, user=Depends(requir
                 raise HTTPException(status_code=404, detail="Class not found")
             if classroom["teacher_id"] != user["id"]:
                 raise HTTPException(status_code=403, detail="You can only assign hunts to your own classes")
-            check_clip_choices(connection, info.clips, user["id"], classroom["language_code"], info.difficulty)
+            language = classroom["language_code"]
+            if info.building is not None:
+                ready = ready_location_ids(connection, language, info.difficulty, info.building)
+                if len(ready) < LOCATIONS_PER_HUNT:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Choose a building with at least {LOCATIONS_PER_HUNT} ready locations for this class's language.",
+                    )
+            check_clip_choices(connection, info.clips, user["id"], language, info.difficulty)
             hunt = connection.execute(
-                """INSERT INTO assigned_hunts (class_id, language_code, difficulty, due_date)
-                VALUES (%s, %s, %s, %s)
-                RETURNING id, class_id, language_code, difficulty, due_date""",
-                (class_id, classroom["language_code"], info.difficulty.value, info.due_date),
+                """INSERT INTO assigned_hunts (class_id, language_code, difficulty, due_date, building)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, class_id, language_code, difficulty, due_date, building""",
+                (class_id, language, info.difficulty.value, info.due_date, info.building),
             ).fetchone()
             save_clip_choices(connection, hunt["id"], info.clips)
             return hunt
     except (psycopg.Error, RuntimeError):
         raise database_unavailable() from None
+
+
+@router.get("/{class_id}/hunt-buildings", summary="List building choices for a Basic hunt")
+def list_hunt_buildings(class_id: UUID, access=Depends(teacher_connection)):
+    connection, teacher_id = access
+    classroom = owned_class(connection, class_id, teacher_id)
+    if not classroom:
+        raise HTTPException(status_code=404, detail="Class not found")
+    locations = ready_locations(connection, classroom["language_code"], Difficulty.BASIC)
+    counts = Counter(location["building"] for location in locations)
+    return sorted(building for building, count in counts.items() if count >= LOCATIONS_PER_HUNT)
 
 
 @router.get("/{class_id}/hunts", summary="List the hunts assigned to a class you own, newest first")
@@ -112,7 +142,7 @@ def list_hunts(class_id: UUID, access=Depends(teacher_connection)):
     if not owned_class(connection, class_id, teacher_id):
         raise HTTPException(status_code=404, detail="Class not found")
     hunts = connection.execute(
-        """SELECT id, difficulty, due_date, assigned_at FROM assigned_hunts
+        """SELECT id, difficulty, due_date, assigned_at, building FROM assigned_hunts
         WHERE class_id = %s ORDER BY assigned_at DESC, id""", (class_id,),
     ).fetchall()
     clips = hunt_clips(connection, [hunt["id"] for hunt in hunts], teacher_id)
