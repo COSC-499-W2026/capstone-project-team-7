@@ -17,7 +17,8 @@ class StudentSignupRequest(BaseModel):
     password: str = Field(min_length=8, repr=False)
     first_name: RequiredText
     last_name: RequiredText
-    student_number: Annotated[RequiredText, Field(max_length=30)]
+    # Ignored. Remove in M2 once the signup page stops sending it.
+    student_number: str | None = Field(default=None, exclude=True, repr=False)
     username: Username
 
     @field_validator("email")

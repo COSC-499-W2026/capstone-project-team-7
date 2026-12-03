@@ -127,6 +127,6 @@ def test_hourly_cap_is_atomic_and_survives_token_consumption(accounts, signup, s
     accounts.commit()
     assert client.post(URL, json=body).json() == responses[0].json() and setup[1].call_count == 2
     assert accounts.execute("SELECT cardinality(requested_at) AS count FROM password_reset_email_limits").fetchone()["count"] == 5
-    registration.create_student(**{**signup, "email": "other@example.com", "username": "other", "student_number": "2"})
+    registration.create_student(**{**signup, "email": "other@example.com", "username": "other"})
     assert client.post(URL, json={"email": "other@example.com"}).status_code == 200
     assert setup[1].call_count == 3
