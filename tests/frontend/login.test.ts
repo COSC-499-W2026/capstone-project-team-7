@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { login } from '../../src/frontend/src/api/login'
+import { login, startGuestSession } from '../../src/frontend/src/api/login'
 
 // Pretend to be the backend so the tests don't need a real server.
 function fakeBackend(status: number, body: unknown = {}) {
@@ -46,4 +46,22 @@ test('server problems show a general message', async () => {
   fakeBackend(503)
 
   await expect(login('sam@student.ubc.ca', 'secret123')).rejects.toThrow('Something went wrong')
+})
+
+test('starts a guest session without account credentials', async () => {
+  const guest = { role: 'guest', redirect_to: '/guest' }
+  const fetchMock = fakeBackend(201, guest)
+
+  await expect(startGuestSession()).resolves.toEqual(guest)
+  expect(fetchMock).toHaveBeenCalledWith('/api/auth/guest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+})
+
+test('shows a retryable message when guest sign-in fails', async () => {
+  fakeBackend(503)
+
+  await expect(startGuestSession()).rejects.toThrow('Could not start a guest session')
 })

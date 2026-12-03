@@ -194,7 +194,7 @@ No schema migration is required. Integration tests use `TEST_DATABASE_URL` and t
 Signed-in admins see forms to approve teacher signup emails and reassign a class using its UUID and an approved teacher's email.
 Approval permits signup; the teacher must register before receiving a class. Reassignment preserves enrollments and progress.
 Requests show success/errors, preserve input on failure for retry, and disable actions while saving. Expired sessions return to login.
-Uses the existing admin APIs; account lists, account creation/editing/deletion are outside this dashboard's scope.
+Admins can also select another admin account and confirm its permanent deletion.
 Tests: `cd src/frontend && npm test && npm run build`.
 
 ### Admin accounts API
@@ -203,6 +203,9 @@ A logged-in administrator can add another admin with `POST /api/admin/admins`, s
 Fields follow the teacher signup rules. Success returns 201 with `id`, `email`, `username`, and `role: "admin"`; the new admin can log in right away.
 Missing, invalid, or expired sessions return 401; non-admins get 403; a taken email or username gets 409; invalid input gets 422; database failures get 503.
 Run `python -m pytest tests/backend/test_admin_creation.py -v`; the login integration test runs when `DATABASE_URL` is set.
+
+`GET /api/admin/admins` lists other admin accounts by ID, username and email. `DELETE /api/admin/admins/{admin_id}` deletes an admin and their sessions and returns 204. Deleting your own account or the last admin returns 409. An unknown ID or an ID belonging to another role returns 404. Both endpoints require an admin session.
+Run `python -m pytest tests/backend/test_admin_deletion.py -v` with `TEST_DATABASE_URL` set.
 
 ### Password reset email API
 
@@ -320,6 +323,10 @@ Equal scores share ranks (1, 1, 3), ordered by username within ties.
 Errors: 401 unauthenticated, 403 wrong role/not enrolled, 404 class missing, 422 invalid UUID, 503 database unavailable.
 Tests: `python -m pytest tests/backend/test_student_leaderboard.py -q` (set `TEST_DATABASE_URL` for SQL coverage).
 
+### Fastest guest runs
+
+Teachers and admins can open **Fastest guest runs** from their dashboards and choose a language and difficulty. `GET /api/guest-runs?language_code=fr&difficulty=basic` returns up to ten completed guest runs for that group, fastest first, with rank and elapsed milliseconds. Equal completion times share a rank.
+
 ### My progress API
 
 `GET /api/student/debrief` returns `completed_hunts` and up to three `difficulties` for the signed-in student. Only finished, non-quit games count. A location is included when a completed hunt recorded more than one clue listen or more than one photo attempt; results are grouped by location, language and difficulty and ranked by extra attempts, then listens. Each result includes building, room number, language, difficulty, hunt count, total listens, total attempts and extra attempts. With no completed hunts, the count is zero and the list is empty. The endpoint returns 401 for an expired session, 403 for non-students and 503 when the database is unavailable. Vocabulary suggestions and the student-facing debrief are planned separately.
@@ -335,10 +342,12 @@ Tests: `python -m pytest tests/backend/test_student_progress.py -v` with `TEST_D
 
 ### Assigned hunts API
 
-`POST /api/teacher/classes/{uuid}/hunts` with `{"difficulty": "basic", "due_date": "2026-11-30"}` assigns a hunt to a class the teacher owns and returns 201 with `id`, `class_id`, `language_code`, `difficulty`, and `due_date`.
+`POST /api/teacher/classes/{uuid}/hunts` with `{"difficulty": "basic", "due_date": "2026-11-30"}` assigns a hunt to a class the teacher owns and returns 201 with `id`, `class_id`, `language_code`, `difficulty`, `due_date`, and `building`.
 `difficulty` is `basic`, `advanced`, or `expert`; `due_date` is optional and can't be before today. The language is taken from the class. Assigning the same hunt twice is allowed.
+
+For a Basic hunt, leave **Any building** selected to use ready locations across campus, or select a building from the dropdown, which only shows buildings with at least five ready Basic locations for the class language. The API accepts an optional `building` field and returns `null` for hunts without a building restriction.
 Errors: 401 no session, 403 students, admins, or another teacher's class, 404 `"Class not found"`, 422 invalid difficulty or due date, 503 database failure.
-`GET /api/teacher/classes/{uuid}/hunts` lists a class's hunts, newest first, each with `id`, `difficulty`, `due_date`, and `assigned_at`; no hunts returns `[]`.
+`GET /api/teacher/classes/{uuid}/hunts` lists a class's hunts, newest first, each with `id`, `difficulty`, `due_date`, `assigned_at`, and `building`; no hunts returns `[]`.
 Errors: 401 no session, 403 students and admins, 404 `"Class not found"` (missing or another teacher's class), 503 database failure.
 `DELETE /api/teacher/classes/{uuid}/hunts/{hunt_uuid}` deletes a hunt and returns 204. Same errors, plus 404 `"Hunt not found"` if the hunt isn't in that class. Games played for a deleted hunt are kept but no longer linked to it.
 The teacher dashboard hides hunts whose due date has passed unless "Show past-due hunts" is ticked.
@@ -359,6 +368,8 @@ Run `python -m pytest tests/backend/test_hunt_progress.py -v` with `TEST_DATABAS
 `GET /api/teacher/classes/{uuid}/locations` lists the locations with a clue in the class's language, each with `id`, `building`, `room_number`, and `audio`, which says whether each difficulty has a clip (`{"basic": true, "advanced": false, "expert": false}`).
 `PUT /api/teacher/classes/{uuid}/locations/{location_id}/audio` with an MP3 as the raw request body (`Content-Type: audio/mpeg`, up to 5 MB) adds or replaces that location's clip and returns the location. Add `?difficulty=advanced` or `?difficulty=expert` to save that level's clip; without it the Basic clip is saved. Games play the clip for their difficulty. Clips are shared by every class using that location.
 On the teacher dashboard, the Clue audio section lists what each location has and is missing, and has a Difficulty dropdown for uploads.
+The My clips section lists the teacher's own clips (see the teacher own clips API) with a player and a Retire button, and an "Add another clip" form with location, difficulty, label, optional description and MP3 file. Own clips are private and don't replace the default clip.
+In the Assign a hunt form, each room where the teacher has an own clip for the chosen difficulty gets a select: "Default clip" or one of their clips. Changing the difficulty clears the choices. The Currently assigned list shows each hunt's chosen clips, e.g. "Own clips: COM 316 (Café clue)".
 Errors: 401 no session, 403 not a teacher, 404 `"Class not found"` (including another teacher's class) or `"Location not found"`, 413 file too large, 422 `"Please upload an MP3 file"` or an unknown difficulty, 503 database or file storage failure. A rejected or failed upload leaves the existing clip in place.
 Run `python -m pytest tests/backend/test_teacher_locations.py tests/backend/test_audio_storage.py -v` with `TEST_DATABASE_URL` set.
 
@@ -366,6 +377,14 @@ Run `python -m pytest tests/backend/test_teacher_locations.py tests/backend/test
 The building is saved in uppercase, and the building and room must be ones the photo check can read (for example `COM 316` or `EME 1101`). Latitude and longitude are required, since a location can't be edited yet; the arrival radius is 50 metres for every location. If the room already exists, the clue is added to it and its GPS target is left as it was. Locations are shared by every class in that language, and each records the teacher who added it. Teacher-added clues are saved with `base_game` false, and badges don't count them.
 Errors: 401 no session, 403 not a teacher, 404 `"Class not found"` (including another teacher's class), 409 `"This room already has a clue in this language"`, 422 invalid building, room, clue text or coordinates, 503 database failure.
 Run `python -m pytest tests/backend/test_location_creation.py -v` with `TEST_DATABASE_URL` set.
+
+### Teacher own clips API
+
+Teachers can add their own extra clips for a location as well as the shared default clip. Only the teacher who added a clip sees it, in every class they teach in that language. A teacher can choose own clips per room when assigning a hunt; dashboard games always play default clips. The hunt list's `clips` only shows clips the requesting teacher owns: if an admin reassigns the class, the new teacher doesn't see the previous teacher's clips, though those hunts still play them.
+`POST /api/teacher/classes/{uuid}/locations/{location_id}/clips?difficulty=basic&label=Café%20clue&description=...` with an MP3 as the raw request body (`Content-Type: audio/mpeg`, up to 5 MB) adds a clip and returns 201 with `id`, `location_id`, `building`, `room_number`, `difficulty`, `label`, `description` and `created_at`. `difficulty` and `label` (up to 60 characters) are required; `description` (up to 300) is optional. Files are saved as `<AUDIO_DIR>/<language>/clips/<clip id>.mp3`.
+`GET /api/teacher/classes/{uuid}/clips` lists your clips in the class's language, newest first; add `?difficulty=expert` for one level. `GET .../clips/{clip_id}/audio` plays one. `DELETE .../clips/{clip_id}` retires it (204): it leaves the list, but its file and row are kept.
+Errors: 401 no session, 403 not a teacher, 404 `"Class not found"`, `"Location not found"` or `"Clip not found"` (including another teacher's clip or a retired one), 413 file too large, 422 `"Please upload an MP3 file"` or a bad difficulty, label or description, 503 database or file storage failure. A failed save leaves no clip behind.
+Run `python -m pytest tests/backend/test_teacher_clips.py -v` with `TEST_DATABASE_URL` set.
 
 ### Game session API
 
@@ -384,16 +403,19 @@ from #209 run first; serving difficulty-specific audio is covered by #208.
 The backend picks 5 random ready locations and saves them in order in `game_sessions` and `game_session_locations`. A location is ready when it has a clue in the selected language, a GPS target, and a clip for the selected difficulty, so a game never reaches a room it can't play. Without the generated Advanced and Expert clips, those difficulties return 409 locally.
 Success returns 201 with `game_id`, `language_code`, `difficulty`, `current_position` (1), and `total_locations` (5); locations and clues are not returned.
 Fewer than 5 ready locations returns 409 `"Not enough locations for this language yet"` and saves nothing.
-Missing/invalid/expired sessions return 401, non-students get 403, and database failures return 503. Deleting a student keeps their games with no student linked.
+Missing/invalid/expired sessions return 401, teachers and admins get 403, and database failures return 503. Deleting a student keeps their games with no student linked.
+
+`POST /api/auth/guest` accepts an empty JSON object and starts a 24-hour cookie session. Guests can play standalone games using the game API. Guest runs retain their completion time, and guests cannot earn badges, join classes, or access class leaderboards.
+On the login page, choose **Play as Guest** and select a language and difficulty. Use **Resume** to return to an unfinished game during the same guest session. The finish screen shows your completion time, and **End guest session** returns you to the login page.
 
 Run `python -m pytest tests/backend/test_game_session.py tests/backend/test_start_game_choices.py tests/backend/test_ready_locations.py -v` with `TEST_DATABASE_URL` set.
 
-`GET /api/game/ongoing` lists the student's unfinished games, newest first, each with `game_id`, `language_code`, `difficulty`, `current_position`, `total_locations`, and `started_at`. Finished games, quit games and other students' games are never listed; no unfinished games returns `[]`. Missing sessions return 401, non-students get 403, and database failures return 503. The student dashboard shows these under "Ongoing games" with a Resume button that opens the game at its current clue. There is no limit on unfinished games yet.
+`GET /api/game/ongoing` lists the player's unfinished games, newest first, each with `game_id`, `language_code`, `difficulty`, `current_position`, `total_locations`, and `started_at`. Finished games, quit games and other players' games are never listed; no unfinished games returns `[]`. Missing sessions return 401, teachers and admins get 403, and database failures return 503. The student dashboard shows these under "Ongoing games" with a Resume button that opens the game at its current clue. There is no limit on unfinished games yet.
 
-`POST /api/game/{game_id}/quit` ends one of the student's unfinished games for good. The game is kept (not deleted): `quit_at` is set and its points go back to 0, in one update. A quit game isn't finished, so it doesn't count for badges, the leaderboard or the store, and it can't be played or answered (409 `"This game was quit"`). Returns `game_id` and `quit_at`. Another student's game or an unknown id returns 404 `"Game not found"`, an already finished or quit game returns 409, missing sessions return 401, non-students get 403, and database failures return 503. On the game screen, **Back to dashboard** asks **Save for later** (keep the game under Ongoing games), **Quit game** ("You'll lose the points from this game") or **Keep playing**. Apply `013_quit_games.sql`. Run `python -m pytest tests/backend/test_quit_game.py -v` with `TEST_DATABASE_URL` set.
+`POST /api/game/{game_id}/quit` ends one of the player's unfinished games for good. The game is kept (not deleted): `quit_at` is set and its points go back to 0, in one update. A quit game isn't finished, so it doesn't count for badges, the leaderboard or the store, and it can't be played or answered (409 `"This game was quit"`). Returns `game_id` and `quit_at`. Another player's game or an unknown id returns 404 `"Game not found"`, an already finished or quit game returns 409, missing sessions return 401, teachers and admins get 403, and database failures return 503. On the game screen, **Back to dashboard** asks **Save for later** (keep the game under Ongoing games), **Quit game** ("You'll lose the points from this game") or **Keep playing**. Apply `013_quit_games.sql`. Run `python -m pytest tests/backend/test_quit_game.py -v` with `TEST_DATABASE_URL` set.
 
 After starting, `GET /api/game/{game_id}/clue` returns the current clue: `position`, `total_locations`, `building`, `audio_url`, and `elapsed_seconds` (whole seconds since the game started). `building` is only sent on Basic, which only tests numbers; on Advanced and Expert it is `null` and the game screen hides it, so students work out where to go from the clue.
-`GET /api/game/{game_id}/clue/audio` plays that clue's audio (`audio_url` adds `?position=<n>` so each clue gets a new link). Audio files are kept in the `AUDIO_DIR` folder (`src/backend/audio/<language>/` by default) and never linked by name, so neither the clue nor the audio link reveals the room number. Another student's game or an unknown id returns 404 `"Game not found"`, a finished game returns 409, an invalid id returns 422. A missing audio file returns 404 `"Audio not found for this clue"`.
+`GET /api/game/{game_id}/clue/audio` plays that clue's audio (`audio_url` adds `?position=<n>` so each clue gets a new link). Audio files are kept in the `AUDIO_DIR` folder (`src/backend/audio/<language>/` by default) and never linked by name, so neither the clue nor the audio link reveals the room number. Another student's game or an unknown id returns 404 `"Game not found"`, a finished game returns 409, an invalid id returns 422. A missing audio file returns 404 `"Audio not found for this clue"`. In a hunt game, a room the teacher chose a clip for plays that clip. The choice is saved on each round when the game starts (and when a skip picks a new room), so later choices don't change a game in progress. If the clip is retired or its file is missing, the default clip plays instead. The clue response never includes clip details.
 Playback uses the difficulty saved on the game, ignoring any difficulty query parameter.
 Basic clips keep `<language>/<building>-<room>.mp3`; Advanced and Expert use
 `<language>/advanced/<building>-<room>.mp3` and `<language>/expert/<building>-<room>.mp3`.
@@ -402,7 +424,7 @@ A missing clip never falls back to another difficulty. Unsupported stored diffic
 
 `POST /api/game/{game_id}/listen` increments the clue's `listens` counter and returns the position and new count. The game screen sends the clue's `position` and `clue_id` when audio begins playing. Replaying after the clip ends counts again; pausing and resuming counts as the same play. Replays are unlimited and playback continues if recording fails.
 
-A finished game, quit game, or mismatched clue returns 409. Missing or expired sessions return 401, non-students get 403, an unknown or unowned game returns 404, and database failures return 503. Apply `014_clue_listens.sql` and run `python -m pytest tests/backend/test_game_listens.py -v` with `TEST_DATABASE_URL` set.
+A finished game, quit game, or mismatched clue returns 409. Missing or expired sessions return 401, teachers and admins get 403, an unknown or unowned game returns 404, and database failures return 503. Apply `014_clue_listens.sql` and run `python -m pytest tests/backend/test_game_listens.py -v` with `TEST_DATABASE_URL` set.
 
 `POST /api/game/{game_id}/answer` takes the photo as the request body (e.g. `Content-Type: image/jpeg`, up to 5 MiB).
 Each valid photo counts an attempt per spot, including incorrect/unreadable photos. A correct match awards points based on the game's stored difficulty and that spot's submission attempt: 100% of maximum points on the first attempt, 60% on the second, and 30% on the third and later attempts:

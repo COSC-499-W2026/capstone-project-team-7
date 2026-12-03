@@ -20,7 +20,7 @@ BODY = {"current_password": PASSWORD, "new_password": "new-password"}
 def setup(monkeypatch):
     connection = MagicMock()
     connection.__enter__.return_value = connection
-    connection.execute.return_value.fetchone.return_value = {"id": "user-id", "password": HASHED}
+    connection.execute.return_value.fetchone.return_value = {"id": "user-id", "password": HASHED, "role": "student"}
     monkeypatch.setattr(auth, "get_connection", lambda: connection)
     monkeypatch.setattr(password_change, "get_connection", lambda: connection)
     with TestClient(app, base_url="https://testserver") as client:

@@ -190,7 +190,7 @@ def test_student_with_game_cannot_be_deleted(game_db, client):
 def test_start_database_failure_is_safe(client, monkeypatch):
     def unavailable():
         raise psycopg.OperationalError("private database details")
-    app.dependency_overrides[game_session.require_student] = lambda: {"id": uuid4(), "role": "student"}
+    app.dependency_overrides[game_session.require_player] = lambda: {"id": uuid4(), "role": "student"}
     monkeypatch.setattr(game_session, "get_connection", unavailable)
     try:
         response = client.post(URL)
@@ -256,7 +256,7 @@ def test_ongoing_requires_student(game_db, client, role, status):
 def test_ongoing_database_failure_is_safe(client, monkeypatch):
     def unavailable():
         raise psycopg.OperationalError("private database details")
-    app.dependency_overrides[game_session.require_student] = lambda: {"id": uuid4(), "role": "student"}
+    app.dependency_overrides[game_session.require_player] = lambda: {"id": uuid4(), "role": "student"}
     monkeypatch.setattr(game_session, "get_connection", unavailable)
     try:
         response = client.get(ONGOING_URL)
@@ -384,7 +384,7 @@ def test_clue_requires_student(game_db, client, role, status):
 
 
 def test_invalid_game_id_is_rejected(client):
-    app.dependency_overrides[game_session.require_student] = lambda: {"id": uuid4(), "role": "student"}
+    app.dependency_overrides[game_session.require_player] = lambda: {"id": uuid4(), "role": "student"}
     try:
         assert client.get(clue_url("not-a-uuid")).status_code == 422
     finally:
@@ -394,7 +394,7 @@ def test_invalid_game_id_is_rejected(client):
 def test_clue_database_failure_is_safe(client, monkeypatch):
     def unavailable():
         raise psycopg.OperationalError("private database details")
-    app.dependency_overrides[game_session.require_student] = lambda: {"id": uuid4(), "role": "student"}
+    app.dependency_overrides[game_session.require_player] = lambda: {"id": uuid4(), "role": "student"}
     monkeypatch.setattr(game_session, "get_connection", unavailable)
     try:
         response = client.get(clue_url(uuid4()))
@@ -410,6 +410,26 @@ def answer(client, game_id, photo=b"fake jpeg", **changes):
     reading.update(changes)
     return client.post(clue_url(game_id).replace("/clue", "/answer"), content=photo, params=reading,
                        headers={"Content-Type": "image/jpeg"})
+
+
+def test_guest_can_finish_only_their_own_games_without_saving_badges(game_db, client, monkeypatch):
+    add_locations(5, "fr")
+    monkeypatch.setattr(game_session, "award_badges", lambda *_: pytest.fail("Guest earned badges"))
+    assert client.post("/api/auth/guest", json={}).status_code == 201
+    game_id = client.post(URL).json()["game_id"]
+    assert client.post("/api/student/classes/join", json={"class_code": "TEST"}).status_code == 403
+    assert client.get(f"/api/student/classes/{uuid4()}/leaderboard").status_code == 403
+    with TestClient(app, base_url="https://testserver") as other:
+        assert other.post("/api/auth/guest", json={}).status_code == 201
+        assert other.get(clue_url(game_id)).status_code == 404
+    for _ in range(5):
+        result = answer(client, game_id).raise_for_status().json()
+    assert result["finished"] and result["final_time_seconds"] >= 0
+    assert client.post("/api/auth/logout").status_code == 200
+    with get_connection() as db:
+        game = db.execute("SELECT student_id, guest_id, finished_at FROM game_sessions WHERE id = %s",
+                          (game_id,)).fetchone()
+    assert game["student_id"] is None and game["guest_id"] and game["finished_at"]
 
 
 def spot(game_id, position):
@@ -547,7 +567,7 @@ def test_answer_requires_student(game_db, client, role, status):
 def test_answer_database_failure_is_safe(client, monkeypatch):
     def unavailable():
         raise psycopg.OperationalError("private database details")
-    app.dependency_overrides[game_session.require_student] = lambda: {"id": uuid4(), "role": "student"}
+    app.dependency_overrides[game_session.require_player] = lambda: {"id": uuid4(), "role": "student"}
     monkeypatch.setattr(game_session, "get_connection", unavailable)
     try:
         response = answer(client, uuid4())
@@ -627,7 +647,7 @@ def test_rejected_gps_does_not_recognize_or_change_game(game_db, client, monkeyp
 
 
 def test_missing_gps_is_rejected(client):
-    app.dependency_overrides[game_session.require_student] = lambda: {"id": uuid4(), "role": "student"}
+    app.dependency_overrides[game_session.require_player] = lambda: {"id": uuid4(), "role": "student"}
     try:
         response = client.post(f"/api/game/{uuid4()}/answer", content=b"photo")
     finally:

@@ -1,9 +1,17 @@
-// Sends the email and password to the backend login endpoint.
-// The backend sets a login cookie, so later requests know who the user is.
+import { apiRequest } from './request'
 
 export interface LoginResult {
   role: string
   redirect_to: string
+}
+
+export async function startGuestSession(): Promise<LoginResult> {
+  const res = await apiRequest('/api/auth/guest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  }, { fallback: 'Could not start a guest session, please try again' })
+  return res.json() as Promise<LoginResult>
 }
 
 export async function login(email: string, password: string): Promise<LoginResult> {

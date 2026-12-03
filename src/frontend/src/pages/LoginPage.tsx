@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { login, type LoginResult } from '../api/login'
+import { login, startGuestSession, type LoginResult } from '../api/login'
 
 interface Props {
   onLogin: (result: LoginResult) => void
@@ -11,19 +11,24 @@ export default function LoginPage({ onLogin, onCreateAccount, notice }: Props) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [signingIn, setSigningIn] = useState<'account' | 'guest' | null>(null)
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault() // stop the browser from reloading the page
+  async function signIn(mode: 'account' | 'guest') {
+    if (signingIn) return
     setError('')
-    setLoading(true)
+    setSigningIn(mode)
     try {
-      onLogin(await login(email, password))
+      onLogin(await (mode === 'guest' ? startGuestSession() : login(email, password)))
     } catch (err) {
       setError((err as Error).message)
     } finally {
-      setLoading(false)
+      setSigningIn(null)
     }
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    void signIn('account')
   }
 
   return (
@@ -41,12 +46,15 @@ export default function LoginPage({ onLogin, onCreateAccount, notice }: Props) {
           <br />
           <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </p>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={loading}>
-          {loading ? 'Logging in...' : 'Log in'}
+        <button type="submit" disabled={signingIn !== null}>
+          {signingIn === 'account' ? 'Logging in...' : 'Log in'}
         </button>
       </form>
-      <p><button type="button" onClick={onCreateAccount}>Create account</button></p>
+      <p><button type="button" onClick={onCreateAccount} disabled={signingIn !== null}>Create account</button></p>
+      <p><button type="button" onClick={() => signIn('guest')} disabled={signingIn !== null}>
+        {signingIn === 'guest' ? 'Starting guest session...' : 'Play as Guest'}
+      </button></p>
+      {error && <p role="alert">{error}</p>}
     </main>
   )
 }

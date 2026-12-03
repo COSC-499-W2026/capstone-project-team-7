@@ -7,14 +7,16 @@ import pytest
 import hunt_assignment
 import teacher_access
 from database import get_connection
+from test_game_session import add_clips
 from test_teacher_access import access_db, client, login
+from test_teacher_locations import COM, add_location
 
 URL = "/api/teacher/classes/{}/hunts"
 
 
 def assigned_hunts():
     with get_connection() as db:
-        return db.execute("SELECT class_id, language_code, difficulty, due_date FROM assigned_hunts").fetchall()
+        return db.execute("SELECT class_id, language_code, difficulty, due_date, building FROM assigned_hunts").fetchall()
 
 
 def other_teachers_class():
@@ -23,7 +25,8 @@ def other_teachers_class():
 
 
 def assign(client, class_id, **body):
-    return client.post(URL.format(class_id), json={"difficulty": "basic", **body})
+    body = {"difficulty": "basic", **body}
+    return client.post(URL.format(class_id), json=body)
 
 
 def add_hunt(class_id):
@@ -37,15 +40,57 @@ def hunt_url(class_id, hunt_id):
     return f"{URL.format(class_id)}/{hunt_id}"
 
 
+@pytest.fixture(autouse=True)
+def building_locations(access_db, monkeypatch, tmp_path):
+    monkeypatch.setenv("AUDIO_DIR", str(tmp_path))
+    with get_connection() as db:
+        for building, count in [("COM", 5), ("LIB", 4)]:
+            for room in range(count):
+                row = db.execute(
+                    """INSERT INTO locations (building, room_number, latitude, longitude, radius_metres)
+                    VALUES (%s, %s, 49.94, -119.4, 50) RETURNING id""", (building, str(room)),
+                ).fetchone()
+                db.execute(
+                    """INSERT INTO location_clues (location_id, language_code, number_text, description_text)
+                    VALUES (%s, 'fr', 'cent', 'une salle')""", (row["id"],),
+                )
+    add_clips(difficulties=["basic"])
+def add_clip(location_id, owner="teacher", language_code="fr", difficulty="basic", retired=False):
+    """Save a clip row straight to the database; hunts only need the row, not the file."""
+    with get_connection() as db:
+        return str(db.execute("""INSERT INTO location_clips
+            (location_id, language_code, difficulty, label, created_by, retired_at)
+            SELECT %s, %s, %s, 'Café clue', id, CASE WHEN %s THEN now() END FROM users WHERE username = %s
+            RETURNING id""", (location_id, language_code, difficulty, retired, owner)).fetchone()["id"])
+
+
+def saved_choices():
+    with get_connection() as db:
+        return [(str(row["location_id"]), str(row["clip_id"]))
+                for row in db.execute("SELECT location_id, clip_id FROM hunt_clips").fetchall()]
+
+
+def choice(location_id, clip_id):
+    return {"location_id": location_id, "clip_id": clip_id}
+
+
 def test_teacher_assigns_basic_hunt_with_class_language(access_db, client):
     login(client)
-    response = assign(client, access_db)
+    response = assign(client, access_db, building="COM")
     assert response.status_code == 201
     body = response.json()
     assert body == {"id": body["id"], "class_id": access_db, "language_code": "fr",
-                    "difficulty": "basic", "due_date": None}
-    assert [(str(row["class_id"]), row["language_code"], row["difficulty"], row["due_date"])
-            for row in assigned_hunts()] == [(access_db, "fr", "basic", None)]
+                    "difficulty": "basic", "due_date": None, "building": "COM"}
+    assert [(str(row["class_id"]), row["language_code"], row["difficulty"], row["due_date"], row["building"])
+            for row in assigned_hunts()] == [(access_db, "fr", "basic", None, "COM")]
+
+
+def test_teacher_assigns_basic_hunt_without_a_building(access_db, client):
+    login(client)
+    response = assign(client, access_db)
+    assert response.status_code == 201
+    assert response.json()["building"] is None
+    assert assigned_hunts()[0]["building"] is None
 
 
 def test_teacher_assigns_hunt_with_future_due_date(access_db, client):
@@ -54,6 +99,7 @@ def test_teacher_assigns_hunt_with_future_due_date(access_db, client):
     response = assign(client, access_db, difficulty="expert", due_date=due_date.isoformat())
     assert response.status_code == 201
     assert response.json()["due_date"] == due_date.isoformat()
+    assert response.json()["building"] is None
     assert [row["due_date"] for row in assigned_hunts()] == [due_date]
 
 
@@ -96,7 +142,9 @@ def test_missing_class_is_not_found(access_db, client):
 
 @pytest.mark.parametrize("body", [{}, {"difficulty": "impossible"}, {"difficulty": None},
                                   {"difficulty": "basic", "language_code": "es"},
-                                  {"difficulty": "basic", "due_date": "not-a-date"}])
+                                  {"difficulty": "basic", "due_date": "not-a-date", "building": "COM"},
+                                  {"difficulty": "basic", "building": ""},
+                                  {"difficulty": "advanced", "building": "COM"}])
 def test_invalid_body_is_rejected(access_db, client, body):
     login(client)
     assert client.post(URL.format(access_db), json=body).status_code == 422
@@ -123,13 +171,14 @@ def test_requires_teacher(access_db, client, role, status):
 def test_teacher_lists_class_hunts_newest_first(access_db, client):
     login(client)
     due_date = (date.today() + timedelta(days=7)).isoformat()
-    assign(client, access_db)
+    assign(client, access_db, building="COM")
     assign(client, access_db, difficulty="expert", due_date=due_date)
     response = client.get(URL.format(access_db))
     assert response.status_code == 200
     hunts = response.json()
     assert [(hunt["difficulty"], hunt["due_date"]) for hunt in hunts] == [("expert", due_date), ("basic", None)]
     assert all(hunt["id"] and hunt["assigned_at"] for hunt in hunts)
+    assert [hunt["building"] for hunt in hunts] == [None, "COM"]
 
 
 def test_class_without_hunts_lists_nothing(access_db, client):
@@ -218,3 +267,183 @@ def test_database_failure_is_safe(access_db, client, monkeypatch):
     response = assign(client, access_db)
     assert response.status_code == 503
     assert response.json() == {"detail": "Database unavailable"}
+
+
+def test_assignment_rejects_a_building_with_too_few_ready_locations(access_db, client):
+    login(client)
+    response = assign(client, access_db, building="LIB")
+    assert response.status_code == 409
+    assert "at least 5 ready locations" in response.json()["detail"]
+    assert assigned_hunts() == []
+
+
+def test_teacher_lists_only_buildings_with_enough_ready_locations(access_db, client):
+    login(client)
+    assert client.get(f"/api/teacher/classes/{access_db}/hunt-buildings").json() == ["COM"]
+    assert client.get(f"/api/teacher/classes/{other_teachers_class()}/hunt-buildings").status_code == 404
+
+
+def test_hunt_saves_and_lists_clip_choices(access_db, client):
+    com, ask = add_location("COM", "316"), add_location("ASC", "140")
+    com_clip, ask_clip = add_clip(com), add_clip(ask)
+    login(client)
+    response = assign(client, access_db, clips=[choice(com, com_clip), choice(ask, ask_clip)])
+    assert response.status_code == 201
+    assert "clips" not in response.json()
+    assert sorted(saved_choices()) == sorted([(com, com_clip), (ask, ask_clip)])
+    [hunt] = client.get(URL.format(access_db)).json()
+    assert hunt["clips"] == [
+        {"location_id": ask, "building": "ASC", "room_number": "140", "clip_id": ask_clip, "label": "Café clue"},
+        {"location_id": com, **COM, "clip_id": com_clip, "label": "Café clue"},
+    ]
+
+
+def test_hunt_without_clip_choices_lists_none(access_db, client):
+    login(client)
+    assert assign(client, access_db).status_code == 201
+    assert assign(client, access_db, clips=[]).status_code == 201
+    assert [hunt["clips"] for hunt in client.get(URL.format(access_db)).json()] == [[], []]
+    assert saved_choices() == []
+
+
+def test_retired_clip_is_left_out_of_the_hunt_list(access_db, client):
+    location_id = add_location("COM", "316")
+    clip_id = add_clip(location_id)
+    login(client)
+    assign(client, access_db, clips=[choice(location_id, clip_id)])
+    with get_connection() as db:
+        db.execute("UPDATE location_clips SET retired_at = now() WHERE id = %s", (clip_id,))
+    assert client.get(URL.format(access_db)).json()[0]["clips"] == []
+    assert saved_choices() == [(location_id, clip_id)]
+
+
+def reassign_class(class_id, username):
+    with get_connection() as db:
+        db.execute("UPDATE classes SET teacher_id = (SELECT id FROM users WHERE username = %s) WHERE id = %s",
+                   (username, class_id))
+
+
+def add_choice(hunt_id, location_id, clip_id):
+    with get_connection() as db:
+        db.execute("INSERT INTO hunt_clips (hunt_id, location_id, clip_id) VALUES (%s, %s, %s)",
+                   (hunt_id, location_id, clip_id))
+
+
+def test_reassigned_class_hides_previous_teachers_clips(access_db, client):
+    location_id = add_location("COM", "316")
+    login(client)
+    assign(client, access_db, clips=[choice(location_id, add_clip(location_id))])
+    reassign_class(access_db, "teacher2")
+    login(client, "teacher2")
+    [hunt] = client.get(URL.format(access_db)).json()
+    assert hunt["clips"] == []
+    assert len(saved_choices()) == 1
+
+
+def test_reassigned_teacher_sees_only_their_own_clips(access_db, client):
+    com, ask = add_location("COM", "316"), add_location("ASC", "140")
+    login(client)
+    hunt_id = assign(client, access_db, clips=[choice(com, add_clip(com))]).json()["id"]
+    reassign_class(access_db, "teacher2")
+    own_clip = add_clip(ask, owner="teacher2")
+    add_choice(hunt_id, ask, own_clip)
+    login(client, "teacher2")
+    [hunt] = client.get(URL.format(access_db)).json()
+    assert [clip["clip_id"] for clip in hunt["clips"]] == [own_clip]
+
+
+@pytest.mark.parametrize("clip", [
+    {"owner": "teacher2"},
+    {"difficulty": "expert"},
+    {"language_code": "es"},
+    {"retired": True},
+], ids=["other teacher", "wrong difficulty", "other language", "retired"])
+def test_unusable_clip_is_rejected_and_nothing_is_saved(access_db, client, clip):
+    location_id = add_location("COM", "316", clip.get("language_code", "fr"))
+    clip_id = add_clip(location_id, **clip)
+    login(client)
+    response = assign(client, access_db, clips=[choice(location_id, clip_id)])
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Your clip for COM 316 can't be used in this hunt"}
+    assert assigned_hunts() == []
+    assert saved_choices() == []
+
+
+def test_clip_for_a_different_room_is_rejected(access_db, client):
+    com, ask = add_location("COM", "316"), add_location("ASC", "140")
+    clip_id = add_clip(com)
+    login(client)
+    response = assign(client, access_db, clips=[choice(ask, clip_id)])
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Your clip for ASC 140 can't be used in this hunt"}
+    assert assigned_hunts() == []
+
+
+def test_unknown_clip_or_room_is_rejected(access_db, client):
+    location_id = add_location("COM", "316")
+    login(client)
+    for body in (choice(location_id, str(uuid4())), choice(str(uuid4()), add_clip(location_id))):
+        response = assign(client, access_db, clips=[body])
+        assert response.status_code == 422
+        assert "can't be used in this hunt" in response.json()["detail"]
+    assert assigned_hunts() == []
+
+
+def test_one_bad_choice_rejects_the_whole_hunt(access_db, client):
+    com, ask = add_location("COM", "316"), add_location("ASC", "140")
+    clips = [choice(com, add_clip(com)), choice(ask, add_clip(ask, owner="teacher2"))]
+    login(client)
+    response = assign(client, access_db, clips=clips)
+    assert response.status_code == 422
+    assert assigned_hunts() == []
+    assert saved_choices() == []
+
+
+@pytest.mark.parametrize("clips", [
+    "duplicate",
+    [{"location_id": str(uuid4())}],
+    [{"location_id": "not-a-uuid", "clip_id": str(uuid4())}],
+    [{"location_id": str(uuid4()), "clip_id": str(uuid4()), "label": "extra"}],
+    [{"location_id": str(uuid4()), "clip_id": str(uuid4())} for _ in range(21)],
+], ids=["duplicate room", "missing clip", "bad id", "extra field", "too many"])
+def test_invalid_clip_choices_are_rejected(access_db, client, clips):
+    if clips == "duplicate":
+        location_id = add_location("COM", "316")
+        clips = [choice(location_id, add_clip(location_id)), choice(location_id, add_clip(location_id))]
+    login(client)
+    response = assign(client, access_db, clips=clips)
+    assert response.status_code == 422
+    assert assigned_hunts() == []
+    assert saved_choices() == []
+
+
+def test_duplicate_room_message_is_friendly(access_db, client):
+    location_id = add_location("COM", "316")
+    clip_id = add_clip(location_id)
+    login(client)
+    response = assign(client, access_db, clips=[choice(location_id, clip_id)] * 2)
+    assert "Choose only one clip per room" in response.text
+
+
+def test_deleting_a_hunt_removes_its_clip_choices(access_db, client):
+    location_id = add_location("COM", "316")
+    clip_id = add_clip(location_id)
+    login(client)
+    hunt_id = assign(client, access_db, clips=[choice(location_id, clip_id)]).json()["id"]
+    assert client.delete(hunt_url(access_db, hunt_id)).status_code == 204
+    assert saved_choices() == []
+    with get_connection() as db:
+        assert db.execute("SELECT retired_at FROM location_clips WHERE id = %s", (clip_id,)).fetchone()
+
+
+def test_failed_clip_choice_save_keeps_no_hunt(access_db, client, monkeypatch):
+    location_id = add_location("COM", "316")
+    clip_id = add_clip(location_id)
+    login(client)
+    def fail(*args):
+        raise psycopg.OperationalError("private database details")
+    monkeypatch.setattr(hunt_assignment, "save_clip_choices", fail)
+    response = assign(client, access_db, clips=[choice(location_id, clip_id)])
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
+    assert assigned_hunts() == []

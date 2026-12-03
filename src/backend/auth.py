@@ -7,7 +7,7 @@ from hashlib import sha256
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from database import get_connection
 from utils.passwords import MAX_PASSWORD_BYTES, verify_password
@@ -16,6 +16,7 @@ router = APIRouter(prefix="/api/auth")
 
 SESSION_COOKIE = "session"
 SESSION_LIFETIME = timedelta(days=7)
+GUEST_LIFETIME = timedelta(days=1)
 
 # The frontend sends each role to its own dashboard after login.
 DASHBOARDS = {
@@ -40,6 +41,10 @@ def dashboard_for(role):
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+class GuestSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
 
 @router.post("/login")
@@ -68,15 +73,35 @@ def login(credentials: LoginRequest, response: Response):
         logging.getLogger(__name__).warning("Login failed: database unavailable")
         raise HTTPException(status_code=503, detail="Database unavailable") from None
 
+    set_session_cookie(response, token, SESSION_LIFETIME)
+    return {"role": user["role"], "redirect_to": redirect_to}
+
+
+def set_session_cookie(response, token, lifetime):
     response.set_cookie(
         SESSION_COOKIE,
         token,
-        max_age=int(SESSION_LIFETIME.total_seconds()),
+        max_age=int(lifetime.total_seconds()),
         httponly=True,
         secure=True,
         samesite="lax",
     )
-    return {"role": user["role"], "redirect_to": redirect_to}
+
+
+@router.post("/guest", status_code=201, summary="Start a temporary guest session")
+def start_guest_session(info: GuestSessionRequest, response: Response):
+    token = secrets.token_urlsafe(32)
+    try:
+        with get_connection() as connection:
+            connection.execute(
+                """INSERT INTO sessions (token_hash, guest_id, expires_at)
+                VALUES (%s, gen_random_uuid(), now() + %s)""",
+                (hash_token(token), GUEST_LIFETIME),
+            )
+    except (psycopg.Error, RuntimeError):
+        raise HTTPException(status_code=503, detail="Database unavailable") from None
+    set_session_cookie(response, token, GUEST_LIFETIME)
+    return {"role": "guest", "redirect_to": "/guest"}
 
 
 @router.post("/logout")
@@ -108,8 +133,10 @@ def current_user(request: Request):
         with get_connection() as connection:
             user = connection.execute(
                 """
-                SELECT users.id, users.email, users.first_name, users.role
-                FROM sessions JOIN users ON users.id = sessions.user_id
+                SELECT COALESCE(users.id, sessions.guest_id) AS id, users.email,
+                       COALESCE(users.first_name, 'Guest') AS first_name,
+                       COALESCE(users.role, 'guest') AS role
+                FROM sessions LEFT JOIN users ON users.id = sessions.user_id
                 WHERE sessions.token_hash = %s AND sessions.expires_at > now()
                 """,
                 (hash_token(token),),
@@ -122,10 +149,10 @@ def current_user(request: Request):
     return user
 
 
-def require_role(role):
+def require_role(role, *additional_roles):
     """Dependency for routes limited to one role: the logged-in user, or 403 "<Role> access required"."""
     def check(user=Depends(current_user)):
-        if user["role"] != role:
+        if user["role"] not in (role, *additional_roles):
             raise HTTPException(status_code=403, detail=f"{role.capitalize()} access required")
         return user
     return check
@@ -135,6 +162,7 @@ def require_role(role):
 require_student = require_role("student")
 require_teacher = require_role("teacher")
 require_admin = require_role("admin")
+require_player = require_role("student", "guest")
 
 
 @router.get("/me", summary="The logged-in user and their dashboard")
@@ -143,5 +171,5 @@ def me(user=Depends(current_user)):
         "email": user["email"],
         "first_name": user["first_name"],
         "role": user["role"],
-        "redirect_to": dashboard_for(user["role"]),
+        "redirect_to": "/guest" if user["role"] == "guest" else dashboard_for(user["role"]),
     }
