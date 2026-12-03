@@ -5,11 +5,11 @@ and its attached PDF. Backend-managed authentication replaces the proposal's Fir
 
 | Table | Purpose |
 | --- | --- |
-| `users` | Unique email/username, names, role and required `password` for every account type |
+| `users` | Unique email/username, names, role and required `password` for every account type; `archived_at` / `archived_by` when archived |
 | `students`, `teachers` | Role-specific details (`students.student_number` is optional and cleared by migration 024; it is no longer collected) |
 | `authorized_teacher_emails` | Normalized email allowlist for teacher signup |
 | `languages` | Six languages specified in the proposal |
-| `classes`, `class_enrollments` | Teacher-owned classes and unique student enrollment; removal sets `status` to `unenrolled` and keeps the row |
+| `classes`, `class_enrollments` | Teacher-owned classes (`archived_at` when archived) and unique student enrollment; removal sets `status` to `unenrolled` and keeps the row |
 | `student_languages` | Languages studied independently of class enrollment |
 | `schema_migrations` | Applied SQL filenames, checksums and timestamps |
 
@@ -19,7 +19,8 @@ Never store plaintext passwords or return the stored hash in API responses.
 Create the user and matching student/teacher record in one transaction; admins need only a user row.
 Foreign keys reject mismatched subtypes and prevent students from owning classes.
 The backend must still enforce teacher signup authorization and role/ownership checks on requests.
-Deleting a user cascades to subtype records and enrollments; deleting a teacher also deletes their classes.
+Admins archive users and classes instead of deleting them (migration 025): only `archived_at` / `archived_by` change, so nothing is lost.
+If a user row were deleted directly in the database, it would still cascade to subtype records and enrollments, and a teacher's classes.
 
 ## Apply migrations
 
