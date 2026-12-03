@@ -22,7 +22,7 @@ def class_rankings(connection, class_id, language_code):
             JOIN students s ON s.user_id = e.student_id
             LEFT JOIN game_sessions g ON g.student_id = e.student_id
                 AND g.language_code = %s AND g.finished_at IS NOT NULL
-            WHERE e.class_id = %s AND e.status = 'enrolled'
+            WHERE e.class_id = %s AND e.status = 'enrolled' AND u.archived_at IS NULL
             GROUP BY u.id, s.equipped_icon_id
         ) SELECT RANK() OVER (ORDER BY total_points DESC) AS rank,
                  username, total_points, profile_icon
