@@ -6,7 +6,7 @@ and its attached PDF. Backend-managed authentication replaces the proposal's Fir
 | Table | Purpose |
 | --- | --- |
 | `users` | Unique email/username, names, role and required `password` for every account type |
-| `students`, `teachers` | Role-specific details, including unique student numbers |
+| `students`, `teachers` | Role-specific details (`students.student_number` is optional and cleared by migration 024; it is no longer collected) |
 | `authorized_teacher_emails` | Normalized email allowlist for teacher signup |
 | `languages` | Six languages specified in the proposal |
 | `classes`, `class_enrollments` | Teacher-owned classes and unique student enrollment; removal sets `status` to `unenrolled` and keeps the row |

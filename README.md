@@ -133,11 +133,12 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
 `StudentSignupRequest` in `src/backend/schemas.py` validates email, password, first/last
-name, student number and username. Profile text is trimmed; passwords are preserved.
+name and username. Profile text is trimmed; passwords are preserved.
 The full email address is lowercased to match case-insensitive account lookups and uniqueness.
 The signup password policy is at least 8 characters, not all whitespace, and at most
-72 UTF-8 bytes to match bcrypt. Usernames allow up to 50 characters and student numbers
-up to 30, matching PostgreSQL. Unknown fields (including `role`) are rejected.
+72 UTF-8 bytes to match bcrypt. Usernames allow up to 50 characters, matching PostgreSQL.
+Unknown fields (including `role`) are rejected. Student numbers are no longer collected: an optional
+`student_number` is still accepted so the current signup page keeps working, but it is ignored and never saved.
 Duplicate checks and account persistence will be added with the signup service and endpoint.
 
 Run the backend API tests:
@@ -174,9 +175,9 @@ For manual testing, run `python src/backend/migrate.py`, allowlist an email, and
 
 ### Admin class enrollment API
 
-A logged-in administrator can enroll a registered student in any class with `POST /api/admin/classes/{uuid}/students` and `{"student_number": "..."}`.
-Success returns 201 with `class_id`, `student_id`, and `student_number`. Errors: 401 no session, 403 non-admins, 404 `"Class not found"`, 404 `"Student not found"`,
-409 `"Student already enrolled"`, 422 blank or over-long student number or invalid UUID, 503 database failure.
+A logged-in administrator can enroll a registered student in any class with `POST /api/admin/classes/{uuid}/students` and `{"username": "..."}`.
+The username is matched ignoring case. Success returns 201 with `class_id`, `student_id`, and `username`. Errors: 401 no session, 403 non-admins, 404 `"Class not found"`,
+404 `"Student not found"` (no student has that username), 409 `"Student already enrolled"`, 422 blank or over-long username, unknown fields or invalid UUID, 503 database failure.
 Run `python -m pytest tests/backend/test_admin_enrollment.py -v`; the integration test runs when `DATABASE_URL` is set.
 
 ### Teacher approvals API
@@ -249,7 +250,8 @@ Expired sessions return to login. The New class form accepts a name and one of t
 supported languages. A successful creation selects the new class and shows its join
 code; failures keep the entered details for retry. Selecting a class shows its roster.
 Teachers can add registered students by student number or confirm removal of their
-enrollment; student accounts are kept. Removed students are listed under "Removed students" with
+enrollment; student accounts are kept. (The backend now adds students by username, so the add form
+fails until the page is updated in #314.) Removed students are listed under "Removed students" with
 the date they were removed, and can be added back. A reload button appears only when loading the roster fails.
 The Clue audio section lists the class's locations with whether each has audio, and uploads an MP3 for the chosen
 location. A location that already has audio shows "Replace audio", because clips are shared by every class using it for now.
@@ -280,9 +282,10 @@ Deleting a class removes its student enrollments, so the request is refused with
 with `PATCH /api/admin/classes/{uuid}/teacher`. Success returns 204; 401/403 for missing sessions or non-admins, 404 for unknown teachers, 503 for database failures.
 ### Class enrollment API
 
-`POST /api/teacher/classes/{uuid}/students` with `{"student_number": "..."}` enrolls a registered student and returns 201 with `class_id`, `student_id`, and `student_number`.
+`POST /api/teacher/classes/{uuid}/students` with `{"username": "..."}` enrolls a registered student and returns 201 with `class_id`, `student_id`, and `username`.
+The username is matched ignoring case, and only student accounts are found.
 Only teachers can enroll, and only into classes they own. Errors: 401 no session, 403 students and admins, 404 `"Class not found"` (missing or another teacher's class),
-404 `"Student not found"` (no student has that number), 409 `"Student already enrolled"`, 422 blank or over-long student number, 503 database failure.
+404 `"Student not found"` (no student has that username), 409 `"Student already enrolled"`, 422 blank or over-long username or unknown fields, 503 database failure.
 `DELETE /api/teacher/classes/{uuid}/students/{student_id}` removes the student from the class and returns 204. The account and the enrollment row are kept:
 the row is marked `unenrolled` with `unenrolled_at`, so teachers keep the student's class history. Removed students stay on the roster as removed, and drop off
 the class leaderboard and the student's own classes and hunts. Adding them back (teacher, admin, or join code) re-activates the same row and keeps the original `enrolled_at`.
@@ -292,7 +295,7 @@ Run `python -m pytest tests/backend/test_class_enrollment.py -v` with `TEST_DATA
 ### Class roster API
 
 `GET /api/teacher/classes/{uuid}/students` lists the class's students, including removed ones, ordered by lastname. Each has `student_id`, `username`, `first_name`, `last_name`,
-`student_number`, `status` (`enrolled` or `unenrolled`), and `unenrolled_at` (null while enrolled).
+`status` (`enrolled` or `unenrolled`), and `unenrolled_at` (null while enrolled).
 A class with no students returns `[]`. Same auth rules. Errors: 404 `"Class not found"` (missing or another teacher's class), 422 invalid UUID, 503 database failure.
 Run `python -m pytest tests/backend/test_class_roster.py -v` with `TEST_DATABASE_URL` set.
 
@@ -581,20 +584,23 @@ production Nginx image still needs an `/api/` proxy configured in
 
 ### Student registration
 
-`POST /api/auth/student/signup` accepts `email`, `password`, `first_name`, `last_name`,
-`student_number`, and `username`. All fields are required. Emails are validated and
+`POST /api/auth/student/signup` accepts `email`, `password`, `first_name`, `last_name`
+and `username`. All fields are required. Emails are validated and
 lowercased; profile text is trimmed. Passwords keep their original whitespace and require
 at least 8 characters, some non-whitespace text, and at most 72 UTF-8 bytes.
-Usernames allow up to 50 characters and student numbers up to 30. Extra fields are rejected.
+Usernames allow up to 50 characters. Extra fields are rejected, except `student_number`:
+it is still accepted while the signup page sends it, but ignored and never saved (to be removed in M2).
 
 Success returns **201** with `{"id": "<user UUID>", "role": "student"}`.
 The frontend can then send the student to login; signup does not create a session.
-Errors: **409** `"Account details already in use"` for duplicate email, username or student
-number; **422** for invalid input; **503** `"Database unavailable"` for database failures.
+Errors: **409** `"Account details already in use"` for duplicate email or username;
+**422** for invalid input; **503** `"Database unavailable"` for database failures.
 
 `registration.create_student` saves validated signup fields in PostgreSQL with role `student`
-and the existing bcrypt password hash. User and student rows commit together; duplicate
-email, username or student number raises `DuplicateStudentAccount` without leaving partial data.
+and the existing bcrypt password hash. User and student rows commit together; a duplicate
+email or username raises `DuplicateStudentAccount` without leaving partial data.
+Migration `024_optional_student_number.sql` makes `students.student_number` optional and clears every saved
+student number (client privacy request). The column is kept for now so older test data still works.
 Registration tests use a temporary schema in `TEST_DATABASE_URL` (or local `DATABASE_URL`).
 The endpoint passes validated fields with `create_student(**request.model_dump())`.
 After installing backend dependencies and running `python src/backend/migrate.py`, try
