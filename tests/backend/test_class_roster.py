@@ -39,9 +39,9 @@ def test_teacher_lists_enrolled_students(roster_db, client):
     assert response.status_code == 200
     assert response.json() == [
         {"student_id": students["Zoe"], "username": "Zoe", "first_name": "Zoe",
-         "last_name": "Adams", "student_number": "20000001", "status": "enrolled", "unenrolled_at": None},
+         "last_name": "Adams", "status": "enrolled", "unenrolled_at": None},
         {"student_id": students["amir"], "username": "amir", "first_name": "Amir",
-         "last_name": "young", "student_number": "20000002", "status": "enrolled", "unenrolled_at": None},
+         "last_name": "young", "status": "enrolled", "unenrolled_at": None},
     ]
 
 
