@@ -269,7 +269,7 @@ and [empty class](docs/screenshots/manage-roster-empty.png).
 After login, `GET /api/teacher/classes` lists assigned classes; `GET /api/teacher/classes/{uuid}` returns one assigned class.
 `POST /api/teacher/classes` with `name` and `language_code` creates a class owned by the teacher and returns 201; a blank name or unknown language returns 422.
 All use the existing `session` cookie: 401 for missing/invalid/expired sessions, 403 for non-teachers, 404 for unassigned/missing classes, and 503 for database failures.
-Responses include `id`, `name`, `language_code`, and `class_code`; no assigned classes returns `[]`. Use HTTPS for the Secure login cookie.
+Responses include `id`, `name`, `language_code`, and `class_code`, and the list also includes `archived_at` (null unless the class is archived); no assigned classes returns `[]`. Use HTTPS for the Secure login cookie.
 Run `python -m pytest tests/backend/test_teacher_access.py -v` with `TEST_DATABASE_URL` set; integration tests use temporary schemas and real login.
 
 ### Archiving accounts and classes
@@ -293,6 +293,14 @@ A teacher can't be archived while any of their classes is active: 409 `"Reassign
 **Classes:** `POST /api/admin/classes/{uuid}/archive` and `.../unarchive` return 200 with `id` and `archived_at`.
 An archived class's code can't be used to join it, and teachers can't assign it new hunts. Errors: 404 `"Class not found"`,
 409 `"Class is already archived"` / `"Class is not archived"`, and 409 `"Un-archive or reassign the teacher first"` when un-archiving a class whose teacher is archived.
+Archived classes still appear in the teacher's class list (with `archived_at` set), so teachers can open their reports, but their hunts no longer show in students' assigned hunts.
+
+**Roster of every class:** `GET /api/admin/classes` lists every class, active ones first, then by name. Each has `id`, `name`, `language_code`,
+`class_code`, `archived_at`, a `teacher` (`id`, `first_name`, `last_name`, `email`, `archived_at`, `archived_by`) and its `students`
+(`id`, `first_name`, `last_name`, `username`, enrollment `status`, `archived_at`, `archived_by`). Passwords are never returned.
+
+**Reassigning a class:** `PATCH /api/admin/classes/{uuid}/teacher` with `{"teacher_email": "..."}` moves a class to an approved teacher and returns `id` and `teacher_id`.
+Errors: 400 `"Invalid teacher"` (not an approved teacher), 404 `"Class not found"`, 409 `"That teacher is archived"`.
 
 Run `python -m pytest tests/backend/test_admin_classes.py tests/backend/test_student_deletion.py tests/backend/test_teacher_deletion.py -v` with `TEST_DATABASE_URL` set.
 ### Class enrollment API
@@ -369,7 +377,7 @@ Errors: 401 no session, 403 students, admins, or another teacher's class, 404 `"
 Errors: 401 no session, 403 students and admins, 404 `"Class not found"` (missing or another teacher's class), 503 database failure.
 `DELETE /api/teacher/classes/{uuid}/hunts/{hunt_uuid}` deletes a hunt and returns 204. Same errors, plus 404 `"Hunt not found"` if the hunt isn't in that class. Games played for a deleted hunt are kept but no longer linked to it.
 The teacher dashboard hides hunts whose due date has passed unless "Show past-due hunts" is ticked.
-`GET /api/student/hunts` lists hunts assigned to the student's classes, soonest due first, each with `id`, `class_id`, `class_name`, `language_code`, `difficulty`, `due_date`, and `completed` (`true` only if this student has a finished game for that hunt). No hunts returns `[]`.
+`GET /api/student/hunts` lists hunts assigned to the student's active (not archived) classes, soonest due first, each with `id`, `class_id`, `class_name`, `language_code`, `difficulty`, `due_date`, and `completed` (`true` only if this student has a finished game for that hunt). No hunts returns `[]`.
 Missing sessions return 401, non-students get 403.
 Run `python -m pytest tests/backend/test_hunt_assignment.py tests/backend/test_student_hunts.py -v` with `TEST_DATABASE_URL` set.
 
