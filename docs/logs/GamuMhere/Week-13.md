@@ -2,7 +2,7 @@
 
 Team 7 | Repo: capstone-project-team-7 | PRs this week: #321 (signup without a student number), #322 (add students by username), #323 (CI uses fewer minutes), #326 (archive classes), #327 (archive students and teachers), #328 (admin roster of all classes), #336 (demo: usernames instead of student numbers) and #337 (demo: admin archiving, add admins, login and signup messages). All are open, waiting for review.
 
-I worked on two pieces of client feedback. First, the client asked us to stop collecting student numbers for privacy reasons, so students now sign up without one, and teachers and admins add students to a class by username. Second, the client and our TA said student records are often needed for months or years after someone leaves, so admins now archive and un-archive classes, students and teachers instead of deleting them. I also built the demo screens for both for our final M1 demo, and made CI use fewer GitHub Actions minutes so we're less likely to get locked again.
+I worked on two pieces of client feedback. First, the client asked us to stop collecting student numbers for privacy reasons, so students now sign up without one, and teachers and admins add students to a class by username. Second, the client and our TA said student records are often needed for months or years after someone leaves, so admins now archive and un-archive classes, students and teachers instead of deleting them. I also built the demo screens for both for our final M1 demo, and made CI use fewer GitHub Actions minutes so we're less likely to get locked again. Finally, I updated the DFDs and the system architecture diagram to match the app.
 
 CI note: CI is working again this week, so each PR below links its GitHub Actions CI run.
 
@@ -181,6 +181,20 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 ![Admin class view with archive buttons](screenshots/week-13/admin%20class%20archive%20buttons.png)
 
 ![Archived student login message](screenshots/week-13/archived%20student%20login.png)
+
+
+## DFDs and system architecture (commits `e7ec295` and `a1a44ad` on the `docs` branch), not merged into `main` yet
+
+**Files:** `docs/design/DFDs/dfd-level0.png`, `docs/design/DFDs/main-dfd-level1.png` and `docs/design/system_architecture.png`.
+
+- The diagrams were last updated on November 20, and a lot was added since: archiving, class reports, guest runs, skips and hints, profile edits and email verification.
+- Therefore, I updated the DFDs and the system architecture to match what the app does now.
+
+**What changed**
+
+- **System architecture:** each user's list of actions is up to date, e.g. teachers add locations, view and download class reports and see fastest guest runs, and admins archive and un-archive accounts, add and remove admins and view all classes. The frontend boxes now include login rate limit, email verification and archived accounts (login), reports and guest runs (teacher dashboard), and archiving, all classes and add/delete admins (admin panel). On the backend, Teacher and Admin Management includes archiving, and the Progress Service includes teacher reports and the debrief. The email service also sends verification emails, and the data layer stores archived accounts and classes (and who archived them) and class-only locations.
+- **DFD level 0:** new flows for students (skips, hint requests, profile edits, close or reactivate account, verification link, debrief), teachers (verification link, class reports, fastest guest runs) and admins (removed teacher emails, archive and un-archive requests, user lists, all classes, active and archived). Gmail now sends password reset and verification emails, and guests no longer get badges.
+- **DFD level 1:** the processes list the new actions. 1.0 Authenticate User adds close / reactivate account and login rate limit, 2.0 Play Game adds skip location and view debrief, 3.0 Profile and Rewards adds edit name/username, 5.0 Class Management adds view class reports, and 7.0 User Management adds remove teacher emails, add / remove admins, archive / un-archive teachers, students and classes, view all classes and list users.
 
 
 ## Code reviews for teammates
