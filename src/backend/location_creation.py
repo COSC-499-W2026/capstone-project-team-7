@@ -66,7 +66,7 @@ def add_location(class_id: UUID, info: NewLocation, user=Depends(require_teacher
                 (location["id"], classroom["language_code"], info.number_text, info.description_text, class_id),
             )
     except psycopg.errors.UniqueViolation:
-        raise HTTPException(status_code=409, detail="This room already has a clue in this language") from None
+        raise HTTPException(status_code=409, detail="This room already has a clue in this language. It may belong to another class, so you might not see it here.") from None
     except (psycopg.Error, RuntimeError):
         raise database_unavailable() from None
     return location
