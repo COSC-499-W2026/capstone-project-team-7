@@ -30,8 +30,9 @@ def test_choices_select_pool_and_are_saved(client, monkeypatch, language, diffic
         def fetchone(self):
             return {"id": uuid4(), "language_code": language, "difficulty": difficulty, "current_position": 1}
 
-    def ready(connection, language_code, level):
-        ready_calls.append((language_code, level))
+    def ready(connection, language_code, level, building=None, class_id=None):
+        # A normal game has no hunt, so it asks for the shared pool only.
+        ready_calls.append((language_code, level, building, class_id))
         return ids
 
     monkeypatch.setattr(game_session, "get_connection", Connection(None))
@@ -40,7 +41,7 @@ def test_choices_select_pool_and_are_saved(client, monkeypatch, language, diffic
     assert response.status_code == 201
     assert response.json()["difficulty"] == difficulty
     assert response.json()["language_code"] == language
-    assert ready_calls == [(language, difficulty)]
+    assert ready_calls == [(language, difficulty, None, None)]
     assert calls[0][1][1:] == (language, difficulty, None)
     assert {params[2] for _, params in calls[1:]} == set(ids)
 
