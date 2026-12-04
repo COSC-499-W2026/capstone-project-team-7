@@ -15,10 +15,9 @@ class DuplicateStudentAccount(ValueError):
 
 
 def create_student(*, email: str, password: str, first_name: str, last_name: str,
-                   student_number: str, username: str) -> dict:
+                   username: str) -> dict:
     """Accept validated fields; commit both rows or neither, returning no credentials."""
     password_hash = hash_password(password)
-    student_number = student_number.strip()
     try:
         with get_connection() as connection:
             user = connection.execute(
@@ -28,17 +27,13 @@ def create_student(*, email: str, password: str, first_name: str, last_name: str
                 (email.strip().lower(), password_hash, first_name.strip(),
                  last_name.strip(), username.strip()),
             ).fetchone()
-            connection.execute(
-                "INSERT INTO students (user_id, student_number) VALUES (%s, %s)",
-                (user["id"], student_number),
-            )
+            connection.execute("INSERT INTO students (user_id) VALUES (%s)", (user["id"],))
     except psycopg.errors.UniqueViolation as error:
         field = {
             "users_email_unique": "email",
             "users_username_unique": "username",
-            "students_student_number_key": "student_number",
         }.get(error.diag.constraint_name)
         if field is None:
             raise
         raise DuplicateStudentAccount(field) from None
-    return {**user, "student_number": student_number}
+    return user

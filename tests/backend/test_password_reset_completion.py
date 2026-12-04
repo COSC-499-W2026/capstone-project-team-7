@@ -118,8 +118,7 @@ def test_login_holds_password_lock_until_session_is_saved(reset_account, signup,
 
 
 def test_reset_preserves_other_accounts_sessions(accounts, reset_account, signup):
-    other = registration.create_student(**{**signup, "email": "other@example.com", "username": "other",
-                                           "student_number": "2"})
+    other = registration.create_student(**{**signup, "email": "other@example.com", "username": "other"})
     accounts.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (%s, %s, now() + interval '1 day')",
                      (auth.hash_token("other-session"), other["id"]))
     accounts.commit()

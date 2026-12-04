@@ -19,20 +19,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('the profile includes the username and student number from the backend', async () => {
-  fakeBackend(200, { username: 'learner', student_number: '12345678', classes: [], languages: [], profile_icon: null })
+test('the profile includes the username from the backend', async () => {
+  fakeBackend(200, { username: 'learner', classes: [], languages: [], profile_icon: null })
 
   const profile = await getProfile()
 
   expect(profile.username).toBe('learner')
-  expect(profile.student_number).toBe('12345678')
 })
 
 test('the welcome text uses the username', () => {
   expect(welcomeText('learner')).toBe('Welcome @learner')
 })
 
-test('the dashboard shows no name or student number before the profile has loaded', () => {
+test('the dashboard shows no name before the profile loads, and no student number or Coming soon', () => {
   fakeBackend(200, [])
   const noop = () => {}
   const html = renderToStaticMarkup(createElement(StudentDashboard, {
@@ -41,5 +40,7 @@ test('the dashboard shows no name or student number before the profile has loade
 
   expect(html).toContain('Student dashboard')
   expect(html).not.toContain('Welcome @')
-  expect(html).not.toContain('Student number:')
+  expect(html).not.toContain('Student number')
+  expect(html).not.toContain('Coming soon')
+  expect(html).not.toContain('My progress')
 })

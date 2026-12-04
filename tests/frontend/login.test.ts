@@ -42,6 +42,21 @@ test('wrong email or password shows a clear message', async () => {
   await expect(login('sam@student.ubc.ca', 'wrong')).rejects.toThrow('Wrong email or password')
 })
 
+test.each([
+  [403, 'This account has been archived. Contact your teacher or an admin to reactivate it.'],
+  [429, 'Too many login attempts. Please wait a few minutes and try again.'],
+])('a %s shows the message the backend sends', async (status, detail) => {
+  fakeBackend(status, { detail })
+
+  await expect(login('sam@student.ubc.ca', 'secret123')).rejects.toThrow(detail)
+})
+
+test.each([403, 429])('a %s without a message falls back to a general one', async (status) => {
+  fakeBackend(status)
+
+  await expect(login('sam@student.ubc.ca', 'secret123')).rejects.toThrow('Something went wrong, please try again')
+})
+
 test('server problems show a general message', async () => {
   fakeBackend(503)
 
