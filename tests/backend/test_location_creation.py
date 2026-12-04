@@ -1,3 +1,4 @@
+import uuid
 from uuid import uuid4
 
 import pytest
@@ -5,7 +6,8 @@ import pytest
 import location_creation
 from database import get_connection
 from test_teacher_access import access_db, client, login
-from test_teacher_locations import add_location, audio_dir, locations_url
+from test_teacher_locations import add_location, audio_dir, locations_url, upload
+from utils.ready_locations import ready_location_ids
 
 GPS = {"latitude": 49.9401, "longitude": -119.3956}
 LIB_305 = {"building": "LIB", "room_number": "305", "number_text": "trois cent cinq",
@@ -72,6 +74,60 @@ def test_room_with_a_clue_in_the_language_is_a_conflict(access_db, client):
     assert response.status_code == 409
     assert response.json() == {"detail": "This room already has a clue in this language"}
     assert rows("SELECT number_text FROM location_clues") == [{"number_text": "trois cent cinq"}]
+
+
+def other_french_class(username):
+    with get_connection() as db:
+        return str(db.execute("""INSERT INTO classes (teacher_id, name, language_code)
+            SELECT id, 'Other French', 'fr' FROM users WHERE username = %s RETURNING id""",
+                              (username,)).fetchone()["id"])
+
+
+def teacher2_class():
+    return str(rows("""SELECT classes.id FROM classes JOIN users ON users.id = classes.teacher_id
+        WHERE users.username = 'teacher2'""")[0]["id"])
+
+
+def test_added_clue_belongs_to_the_class_it_was_added_for(access_db, client):
+    login(client)
+    assert client.post(locations_url(access_db), json=LIB_305).status_code == 201
+    assert [str(row["class_id"]) for row in rows("SELECT class_id FROM location_clues")] == [access_db]
+
+
+def test_clue_added_to_a_shared_room_is_for_the_class_only(access_db, client):
+    shared = add_location("COM", "316")
+    login(client)
+    classroom = spanish_class()
+    body = {"building": "COM", "room_number": "316", "number_text": "trescientos dieciséis",
+            "description_text": "Un aula grande", **GPS}
+    assert client.post(locations_url(classroom), json=body).status_code == 201
+    assert [(row["language_code"], str(row["class_id"]) if row["class_id"] else None)
+            for row in rows("SELECT language_code, class_id FROM location_clues ORDER BY language_code")] == [
+        ("es", classroom), ("fr", None)]
+    assert [item["id"] for item in client.get(locations_url(access_db)).json()] == [shared]
+
+
+def test_other_classes_never_see_a_class_only_location(access_db, audio_dir, client):
+    shared = add_location("COM", "316")
+    login(client)
+    created = client.post(locations_url(access_db), json=LIB_305).json()["id"]
+    sibling = other_french_class("teacher")
+    assert [item["id"] for item in client.get(locations_url(access_db)).json()] == [shared, created]
+    assert [item["id"] for item in client.get(locations_url(sibling)).json()] == [shared]
+    assert upload(client, sibling, created).status_code == 404
+    client.cookies.clear()
+    login(client, "teacher2")
+    assert [item["id"] for item in client.get(locations_url(teacher2_class())).json()] == [shared]
+    assert upload(client, teacher2_class(), created).status_code == 404
+
+
+def test_class_only_location_is_playable_for_its_class_and_not_the_shared_pool(access_db, audio_dir, client):
+    login(client)
+    created = client.post(locations_url(access_db), json=LIB_305).json()["id"]
+    assert upload(client, access_db, created).status_code == 200
+    with get_connection() as db:
+        assert ready_location_ids(db, "fr", "basic") == []
+        assert ready_location_ids(db, "fr", "basic", class_id=access_db) == [uuid.UUID(created)]
 
 
 @pytest.mark.parametrize("change", [
