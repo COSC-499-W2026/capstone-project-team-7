@@ -21,7 +21,7 @@ from utils.ocr import InvalidPhoto, MAX_PHOTO_BYTES, OCRUnavailable
 from utils.audio_storage import audio_path
 from utils.clip_audio import resolve_clip_path
 from utils.location_picker import LOCATIONS_PER_HUNT, NotEnoughLocations, pick_locations
-from utils.ready_locations import ready_location_ids
+from utils.ready_locations import IN_CLASS_POOL, ready_location_ids
 from utils.request_body import read_limited_body
 from utils.scoring import points_for_attempt, points_for_difficulty
 
@@ -60,11 +60,9 @@ def hunt_clip_ids(connection, hunt_id, location_ids):
 def create_game(student_id, info: StartGameRequest, hunt_id=None, *, guest_id=None):
     try:
         with get_connection() as connection:
-            building = assigned_hunt_building(connection, hunt_id)
-            if building is None:
-                ready = ready_location_ids(connection, info.language_code, info.difficulty)
-            else:
-                ready = ready_location_ids(connection, info.language_code, info.difficulty, building)
+            hunt = assigned_hunt(connection, hunt_id)
+            building, class_id = hunt["building"], hunt["class_id"]
+            ready = ready_location_ids(connection, info.language_code, info.difficulty, building, class_id)
             location_ids = pick_locations(ready)
             game = connection.execute(
                 """INSERT INTO game_sessions (student_id, language_code, difficulty, guest_id)
@@ -74,8 +72,8 @@ def create_game(student_id, info: StartGameRequest, hunt_id=None, *, guest_id=No
             # Same transaction as the insert, so a hunt game is never saved without its hunt.
             if hunt_id is not None:
                 connection.execute(
-                    "UPDATE game_sessions SET hunt_id = %s, hunt_building = %s WHERE id = %s",
-                    (hunt_id, building, game["id"]),
+                    "UPDATE game_sessions SET hunt_id = %s, hunt_building = %s, hunt_class_id = %s WHERE id = %s",
+                    (hunt_id, building, class_id, game["id"]),
                 )
             clip_ids = hunt_clip_ids(connection, hunt_id, location_ids)
             for position, location_id in enumerate(location_ids, start=1):
@@ -100,15 +98,16 @@ def create_game(student_id, info: StartGameRequest, hunt_id=None, *, guest_id=No
     }
 
 
-def assigned_hunt_building(connection, hunt_id):
+def assigned_hunt(connection, hunt_id):
+    """The hunt's building and class; both are None for a normal game."""
     if hunt_id is None:
-        return None
+        return {"building": None, "class_id": None}
     hunt = connection.execute(
-        "SELECT building FROM assigned_hunts WHERE id = %s FOR KEY SHARE", (hunt_id,),
+        "SELECT building, class_id FROM assigned_hunts WHERE id = %s FOR KEY SHARE", (hunt_id,),
     ).fetchone()
     if hunt is None:
         raise HTTPException(status_code=404, detail="Hunt not found")
-    return hunt["building"]
+    return hunt
 
 
 @router.get("/ongoing", summary="Your unfinished games, newest first")
@@ -219,7 +218,7 @@ def skip_location(game_id: UUID, position: Annotated[int, Query(ge=1, le=LOCATIO
                 (game_id, position, location["location_id"]),
             ).fetchone()
             game = connection.execute(
-                """SELECT hunt_building FROM game_sessions WHERE id = %s AND current_position = %s
+                """SELECT hunt_building, hunt_class_id FROM game_sessions WHERE id = %s AND current_position = %s
                 AND finished_at IS NULL AND quit_at IS NULL FOR UPDATE""", (game_id, position),
             ).fetchone()
             if spot is None or game is None:
@@ -227,11 +226,13 @@ def skip_location(game_id: UUID, position: Annotated[int, Query(ge=1, le=LOCATIO
             candidates = connection.execute(
                 """SELECT locations.* FROM locations JOIN location_clues ON location_clues.location_id = locations.id
                 WHERE location_clues.language_code = %s AND locations.latitude IS NOT NULL
+                  AND """ + IN_CLASS_POOL + """
                   AND (%s::text IS NULL OR locations.building = %s)
                   AND NOT EXISTS (SELECT 1 FROM game_session_locations AS used
                     WHERE used.game_session_id = %s
                     AND (used.location_id = locations.id OR locations.id = ANY(used.skipped_location_ids)))
-                ORDER BY random()""", (location["language_code"], game["hunt_building"], game["hunt_building"], game_id),
+                ORDER BY random()""", (location["language_code"], game["hunt_class_id"],
+                                       game["hunt_building"], game["hunt_building"], game_id),
             ).fetchall()
             replacement = next((candidate for candidate in candidates
                                 if audio_path(location["language_code"], candidate, location["difficulty"]).is_file()), None)
