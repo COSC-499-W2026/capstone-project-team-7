@@ -19,9 +19,6 @@ interface Props {
   onOpenLeaderboard: () => void
 }
 
-// Buttons for features we haven't built yet. They show but can't be clicked.
-const COMING_SOON = ['My progress']
-
 // e.g. "Welcome @learner"
 export function welcomeText(username: string) {
   return `Welcome @${username}`
@@ -36,8 +33,8 @@ export default function StudentDashboard({
   const [games, setGames] = useState<OngoingGame[]>([])
   const [classes, setClasses] = useState<StudentClass[] | null>(null)
   const [hunts, setHunts] = useState<StudentHunt[] | null>(null)
-  // The student's own username and student number; null until the profile has loaded.
-  const [details, setDetails] = useState<{ username: string; studentNumber: string } | null>(null)
+  // The student's own username; null until the profile has loaded.
+  const [username, setUsername] = useState<string | null>(null)
 
   function showError(err: unknown) {
     if (err instanceof SessionEndedError) onLogout()
@@ -47,7 +44,7 @@ export default function StudentDashboard({
   function loadClasses() {
     getProfile().then((profile) => {
       setClasses(profile.classes)
-      setDetails({ username: profile.username, studentNumber: profile.student_number })
+      setUsername(profile.username)
     }).catch(showError)
     getStudentHunts().then(setHunts).catch(showError)
   }
@@ -73,10 +70,7 @@ export default function StudentDashboard({
   return (
     <main>
       <h1>Student dashboard</h1>
-      {details && <>
-        <p>{welcomeText(details.username)}</p>
-        <p>Student number: {details.studentNumber}</p>
-      </>}
+      {username && <p>{welcomeText(username)}</p>}
 
       {choosingGame ? <StartGameForm disabled={busy}
         onStart={(language, difficulty) => run(async () => onOpenGame(await startGame(language, difficulty)))}
@@ -98,12 +92,6 @@ export default function StudentDashboard({
       </p>
 
       <p><button onClick={onOpenLeaderboard}>Leaderboard</button></p>
-      <h2>Coming soon</h2>
-      {COMING_SOON.map((label) => (
-        <p key={label}>
-          <button disabled>{label}</button>
-        </p>
-      ))}
 
       <p>
         <button onClick={() => run(async () => { await logout(); onLogout() })} disabled={busy}>
