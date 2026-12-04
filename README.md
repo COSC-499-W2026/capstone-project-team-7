@@ -86,6 +86,10 @@ The larger Level 1 processes are broken down further in their own diagrams:
 - **6.0 Manage Level Content**: Adding locations and audio. [Levels DFD](./docs/design/DFDs/levels-dfd.png)
 - **7.0 User Management**: Approving teacher emails and managing accounts and classes. [User DFD](./docs/design/DFDs/user-dfd.png)
 
+## Design Assets
+
+The badges, profile icons and mockups are original art made with Claude (an AI assistant by Anthropic), based on our team's ideas and feedback. No icon libraries, clip art or outside images were used, and all fonts are from Google Fonts under the SIL Open Font License. See [design assets](docs/design/design-assets.md) for where each asset came from and its license.
+
 ## Run the Backend and PostgreSQL Locally
 
 Install Python 3.13 and Docker Desktop, and start Docker Desktop. From the repository root:
