@@ -1,4 +1,4 @@
-"""Teachers add a location, with a clue in their class's language, to the pool every class in that language uses."""
+"""Teachers add a location, with a clue in their class's language, that only that class's hunts use."""
 
 from typing import Annotated
 from uuid import UUID
@@ -52,7 +52,7 @@ def save_location(connection, info, teacher_id):
 
 
 @router.post("/{class_id}/locations", status_code=201,
-             summary="Add a location with a clue in your class's language; an existing room gets the new clue")
+             summary="Add a location with a clue for this class only; an existing room gets the new clue")
 def add_location(class_id: UUID, info: NewLocation, user=Depends(require_teacher)):
     try:
         with get_connection() as connection:
@@ -61,9 +61,9 @@ def add_location(class_id: UUID, info: NewLocation, user=Depends(require_teacher
                 raise HTTPException(status_code=404, detail="Class not found")
             location = save_location(connection, info, user["id"])
             connection.execute(
-                """INSERT INTO location_clues (location_id, language_code, number_text, description_text, base_game)
-                VALUES (%s, %s, %s, %s, FALSE)""",
-                (location["id"], classroom["language_code"], info.number_text, info.description_text),
+                """INSERT INTO location_clues (location_id, language_code, number_text, description_text, base_game, class_id)
+                VALUES (%s, %s, %s, %s, FALSE, %s)""",
+                (location["id"], classroom["language_code"], info.number_text, info.description_text, class_id),
             )
     except psycopg.errors.UniqueViolation:
         raise HTTPException(status_code=409, detail="This room already has a clue in this language") from None
