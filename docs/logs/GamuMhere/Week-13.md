@@ -196,6 +196,12 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 - **DFD level 0:** new flows for students (skips, hint requests, profile edits, close or reactivate account, verification link, debrief), teachers (verification link, class reports, fastest guest runs) and admins (removed teacher emails, archive and un-archive requests, user lists, all classes, active and archived). Gmail now sends password reset and verification emails, and guests no longer get badges.
 - **DFD level 1:** the processes list the new actions. 1.0 Authenticate User adds close / reactivate account and login rate limit, 2.0 Play Game adds skip location and view debrief, 3.0 Profile and Rewards adds edit name/username, 5.0 Class Management adds view class reports, and 7.0 User Management adds remove teacher emails, add / remove admins, archive / un-archive teachers, students and classes, view all classes and list users.
 
+![System architecture](../../design/system_architecture.png)
+
+![DFD level 0](../../design/DFDs/dfd-level0.png)
+
+![DFD level 1](../../design/DFDs/main-dfd-level1.png)
+
 
 ## Code reviews for teammates
 
