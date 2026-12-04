@@ -93,6 +93,15 @@ def test_teacher_assigns_basic_hunt_without_a_building(access_db, client):
     assert assigned_hunts()[0]["building"] is None
 
 
+def test_archived_class_cannot_get_new_hunts(access_db, client):
+    with get_connection() as db:
+        db.execute("UPDATE classes SET archived_at = now() WHERE id = %s", (access_db,))
+    login(client)
+    response = assign(client, access_db)
+    assert (response.status_code, response.json()) == (409, {"detail": "This class is archived"})
+    assert assigned_hunts() == []
+
+
 def test_teacher_assigns_hunt_with_future_due_date(access_db, client):
     login(client)
     due_date = date.today() + timedelta(days=7)
