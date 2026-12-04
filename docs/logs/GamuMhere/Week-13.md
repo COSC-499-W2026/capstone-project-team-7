@@ -199,10 +199,6 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 
 ## Code reviews for teammates
 
-**PR #302: Students update their name and username (Dan), merged**
-
-- I approved. The tests passed, and I liked that it reuses the `Username` type from signup and blocks email changes.
-
 **PR #330: Keep a class's own locations out of games except its assigned hunts (Ashish), open**
 
 - I approved and ran the full backend suite locally. My first question was what actually makes a clue class-only, and #332 answers it, so this works well as the groundwork PR.
