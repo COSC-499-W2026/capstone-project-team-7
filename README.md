@@ -228,6 +228,12 @@ Protected routes reuse the same check with `Depends(current_user)` from `auth.py
 Routes for one role use `require_student`, `require_teacher` or `require_admin` from `auth.py`, which return 403 `"Student access required"`, `"Teacher access required"` or `"Admin access required"` for other roles.
 An account whose role has no dashboard gets 403 `"This account cannot sign in"` from login and `/me`, and login creates no session.
 
+### Login limit
+
+`POST /api/auth/login` allows 5 failed logins per email in 15 minutes. After that it returns 429 `"Too many failed logins. Please try again in 15 minutes."` with a `Retry-After` header in seconds, even for the right password, and creates no session. Wrong passwords and unknown emails both count, so the limit doesn't show which emails have accounts. Emails are compared trimmed and case-insensitively. A successful login clears the count, and a failure older than 15 minutes stops counting.
+Failures are kept in the `login_failures` table (migration 027) under a hash of the email, so mistyped passwords are never stored. Run `python migrate.py` after pulling.
+Run `python -m pytest tests/backend/test_login_limit.py -v` with `TEST_DATABASE_URL` set.
+
 ### Change password API
 
 `POST /api/auth/change-password` accepts `current_password` and `new_password` with a valid `session` cookie.
