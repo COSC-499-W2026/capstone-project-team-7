@@ -30,6 +30,7 @@ from student_leaderboard import router as student_leaderboard_router
 from icon_store import router as icon_store_router
 from admin_enrollment import router as admin_enrollment_router
 from teacher_signup import router as teacher_signup_router
+from teacher_verification import router as teacher_verification_router
 from teacher_approval import router as teacher_approval_router
 from teacher_access import router as teacher_access_router
 from teacher_leaderboard import router as teacher_leaderboard_router
@@ -42,6 +43,7 @@ from teacher_report import router as teacher_report_router
 
 app = FastAPI()
 app.include_router(teacher_signup_router)
+app.include_router(teacher_verification_router)
 app.include_router(auth_router)
 app.include_router(password_change_router)
 app.include_router(password_reset_router)

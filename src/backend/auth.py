@@ -53,7 +53,8 @@ def login(credentials: LoginRequest, response: Response):
     try:
         with get_connection() as connection:
             user = connection.execute(
-                "SELECT id, password, role, archived_at FROM users WHERE lower(email) = lower(%s) FOR SHARE",
+                """SELECT id, password, role, archived_at, teacher_email_verification_required
+                FROM users WHERE lower(email) = lower(%s) FOR SHARE""",
                 (credentials.email.strip(),),
             ).fetchone()
             # Unknown email and wrong password get the same error so emails cannot be probed.
@@ -66,6 +67,8 @@ def login(credentials: LoginRequest, response: Response):
             # Only reached with the right password, so it doesn't reveal which emails have accounts.
             if user.get("archived_at") is not None:
                 raise HTTPException(status_code=403, detail=ARCHIVED)
+            if user.get("teacher_email_verification_required"):
+                raise HTTPException(status_code=403, detail="Verify your teacher email before logging in.")
             # Checked before the session is created so an unusable account gets no cookie.
             redirect_to = dashboard_for(user["role"])
             token = secrets.token_urlsafe(32)

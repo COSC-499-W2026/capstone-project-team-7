@@ -1,13 +1,16 @@
 """Teacher registration backed by the administrator-managed email allowlist."""
 
 import logging
+import secrets
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from database import get_connection
+from teacher_verification import issue_verification_token
+from utils.mail import send_teacher_verification_email
 from utils.passwords import hash_password
 
 router = APIRouter()
@@ -41,8 +44,9 @@ class TeacherSignup(BaseModel):
         return value
 
 
-@router.post("/api/auth/teacher/signup", status_code=201)
-def signup_teacher(info: TeacherSignup):
+@router.post("/api/auth/teacher/signup", status_code=201, summary="Create a teacher account pending email verification")
+def signup_teacher(info: TeacherSignup, background_tasks: BackgroundTasks):
+    token = secrets.token_urlsafe(32)
     try:
         with get_connection() as connection:
             authorized = connection.execute(
@@ -52,12 +56,15 @@ def signup_teacher(info: TeacherSignup):
             if not authorized:
                 raise HTTPException(status_code=403, detail="Error, unauthorized account")
             user = connection.execute(
-                """INSERT INTO users (email, username, password, first_name, last_name, role)
-                VALUES (%s, %s, %s, %s, %s, 'teacher') RETURNING id, role""",
+                """INSERT INTO users
+                    (email, username, password, first_name, last_name, role, teacher_email_verification_required)
+                VALUES (%s, %s, %s, %s, %s, 'teacher', TRUE) RETURNING id, role""",
                 (info.email, info.username, hash_password(info.password),
                  info.first_name, info.last_name),
             ).fetchone()
             connection.execute("INSERT INTO teachers (user_id) VALUES (%s)", (user["id"],))
+            issue_verification_token(connection, user["id"], token)
+        background_tasks.add_task(send_teacher_verification_email, info.email, token)
         return {"id": str(user["id"]), "role": user["role"]}
     except psycopg.errors.UniqueViolation:
         raise HTTPException(status_code=409, detail="Email or username already in use") from None

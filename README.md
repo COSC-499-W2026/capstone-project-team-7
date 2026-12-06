@@ -165,7 +165,12 @@ Our Data Flow Diagrams (DFDs) document how data moves through the system and how
 Passwords require 8+ characters and at most 72 UTF-8 bytes; names/usernames cannot be blank.
 Allowlist the lowercase email in `authorized_teacher_emails` first; success returns 201 with `id` and `role: "teacher"`, saving both records atomically.
 Errors: 403 `"Error, unauthorized account"`, 409 duplicate identity, 422 invalid input, 503 database failure.
-Signup does not verify email ownership, issue a session, or grant class access.
+New teachers must verify their email before signing in. Signup sends a single-use link that expires after 24 hours.
+The link opens the frontend verification page, which submits the token to `POST /api/auth/teacher/verify-email`.
+Teachers can request a replacement from the login page through `POST /api/auth/teacher/resend-verification`.
+Resend returns the same response for every valid address and sends at most one message per minute per pending account.
+Verification uses the existing `SMTP_USERNAME`, `SMTP_APP_PASSWORD`, and `FRONTEND_URL` settings. Apply migration 028 before deploying.
+Existing teacher accounts keep their sign-in access. Verification does not start a session.
 
 To test locally, start PostgreSQL, install backend dependencies, and export `TEST_DATABASE_URL` with your credentials/port (5433 for the local override).
 Run `python -m pytest tests/backend/test_teacher_signup.py -v`.
