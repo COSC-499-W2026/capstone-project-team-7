@@ -175,6 +175,7 @@ For manual testing, run `python src/backend/migrate.py`, allowlist an email, and
 ### Admin class enrollment API
 
 On the admin dashboard, enter a class name, language, and the email of a registered, approved teacher to create a class for them.
+After creation, the new class appears in **All classes** and the **Reassign a class** dropdown without a page reload.
 `POST /api/admin/classes` accepts `{"name": "French 101", "language_code": "fr", "teacher_email": "teacher@example.com"}`
 and returns 201 with `id`, `name`, `language_code`, and the generated `class_code`. The class appears on the assigned teacher's dashboard.
 Errors include 400 for an unavailable teacher, 401 without a session, 403 for non-admins, 422 for invalid input or an unknown language, and 503 if the database is unavailable.

@@ -25,6 +25,7 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [selectedClassId, setSelectedClassId] = useState('')
   const inFlight = useRef(false)
   const active = useRef(true)
+  const latestClassLoad = useRef(0)
 
   useEffect(() => {
     active.current = true
@@ -46,11 +47,15 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   }, [onLogout])
 
   async function loadClasses() {
+    const requestId = ++latestClassLoad.current
     try {
       const items = await getAllClasses()
-      if (active.current) { setClasses(items); setClassesError('') }
+      if (active.current && requestId === latestClassLoad.current) {
+        setClasses(items)
+        setClassesError('')
+      }
     } catch (err) {
-      if (!active.current) return
+      if (!active.current || requestId !== latestClassLoad.current) return
       if (err instanceof SessionEndedError) onLogout()
       else setClassesError((err as Error).message)
     }
@@ -94,8 +99,10 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
-    void run(() => createClassForTeacher(String(data.get('name')), String(data.get('languageCode')), String(data.get('email'))),
-      'Class created for the assigned teacher.', form)
+    void run(async () => {
+      await createClassForTeacher(String(data.get('name')), String(data.get('languageCode')), String(data.get('email')))
+      await loadClasses()
+    }, 'Class created for the assigned teacher.', form)
   }
 
   function submitDeletion(event: FormEvent<HTMLFormElement>) {
