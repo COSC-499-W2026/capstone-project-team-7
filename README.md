@@ -255,9 +255,8 @@ assigned class, view its language and join code, retry loading failures, and log
 Expired sessions return to login. The New class form accepts a name and one of the six
 supported languages. A successful creation selects the new class and shows its join
 code; failures keep the entered details for retry. Selecting a class shows its roster.
-Teachers can add registered students by student number or confirm removal of their
-enrollment; student accounts are kept. (The backend now adds students by username, so the add form
-fails until the page is updated in #314.) Removed students are listed under "Removed students" with
+Teachers can add registered students by username or confirm removal of their
+enrollment; student accounts are kept. Removed students are listed under "Removed students" with
 the date they were removed, and can be added back. A reload button appears only when loading the roster fails.
 The Clue audio section lists the class's locations with whether each has audio, and uploads an MP3 for the chosen
 location. A location that already has audio shows "Replace audio", because clips are shared by every class using it for now.
