@@ -67,7 +67,7 @@ def test_teacher_lists_only_assigned_classes(access_db, client):
     assert len(response.json()) == 1
     classroom = response.json()[0]
     assert classroom == {"id": access_db, "name": "teacher", "language_code": "fr",
-                         "class_code": classroom["class_code"]}
+                         "class_code": classroom["class_code"], "archived_at": None}
     assert len(classroom["class_code"]) == 12
 
 
@@ -75,7 +75,17 @@ def test_teacher_reads_assigned_class(access_db, client):
     login(client)
     response = client.get(URL + "/" + access_db)
     assert response.status_code == 200
-    assert response.json() == client.get(URL).json()[0]
+    listed = client.get(URL).json()[0]
+    listed.pop("archived_at")
+    assert response.json() == listed
+
+
+def test_teacher_still_lists_an_archived_class(access_db, client):
+    with get_connection() as db:
+        db.execute("UPDATE classes SET archived_at = now() WHERE id = %s", (access_db,))
+    login(client)
+    [classroom] = client.get(URL).json()
+    assert classroom["id"] == access_db and classroom["archived_at"] is not None
 
 
 def test_teacher_without_classes_gets_empty_list(access_db, client):
@@ -129,7 +139,7 @@ def test_teacher_creates_class(access_db, client):
     assert classroom == {"id": classroom["id"], "name": "French 101", "language_code": "fr",
                          "class_code": classroom["class_code"]}
     assert len(classroom["class_code"]) == 12
-    assert classroom in client.get(URL).json()
+    assert {**classroom, "archived_at": None} in client.get(URL).json()
 
 
 @pytest.mark.parametrize("body", [

@@ -28,7 +28,7 @@ def reassign_class(class_id: UUID, assignment: TeacherAssignment):
         with get_connection() as connection:
             # The teacher must have a teacher account and be on the approved list.
             teacher = connection.execute(
-                """SELECT teachers.user_id FROM teachers
+                """SELECT teachers.user_id, users.archived_at FROM teachers
                 JOIN users ON users.id = teachers.user_id
                 JOIN authorized_teacher_emails approved ON approved.email = lower(users.email)
                 WHERE lower(users.email) = lower(%s)""",
@@ -36,6 +36,8 @@ def reassign_class(class_id: UUID, assignment: TeacherAssignment):
             ).fetchone()
             if teacher is None:
                 raise HTTPException(status_code=400, detail="Invalid teacher")
+            if teacher["archived_at"] is not None:
+                raise HTTPException(status_code=409, detail="That teacher is archived")
             # Only the teacher changes; enrollments and progress reference the class, not the teacher.
             course = connection.execute(
                 "UPDATE classes SET teacher_id = %s WHERE id = %s RETURNING id, teacher_id",
