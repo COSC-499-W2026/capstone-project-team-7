@@ -39,9 +39,9 @@ export async function signup(info: SignupInfo, accountType: AccountType = 'stude
   if (!res.ok) throw new Error('Something went wrong, please try again')
 }
 
-// Creates the account, then logs in with the same details.
-// Returns null if the account was made but the login failed, so the caller can send them to the login page.
+// Only students can sign in immediately. Teachers need to verify their email first.
 export async function signupAndLogin(info: SignupInfo, accountType: AccountType = 'student'): Promise<LoginResult | null> {
   await signup(info, accountType)
+  if (accountType === 'teacher') return null
   return login(info.email, info.password).catch(() => null)
 }

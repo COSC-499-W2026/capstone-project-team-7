@@ -51,6 +51,7 @@ export default function LoginPage({ onLogin, onCreateAccount, notice }: Props) {
         </button>
       </form>
       <p><button type="button" onClick={onCreateAccount} disabled={signingIn !== null}>Create account</button></p>
+      <p><a href="/verify-teacher-email">Resend teacher verification email</a></p>
       <p><button type="button" onClick={() => signIn('guest')} disabled={signingIn !== null}>
         {signingIn === 'guest' ? 'Starting guest session...' : 'Play as Guest'}
       </button></p>
