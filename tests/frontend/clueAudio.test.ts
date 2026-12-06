@@ -65,5 +65,6 @@ test('the form starts loading with uploads disabled and says clips are shared', 
   expect(html).toContain('accept="audio/mpeg,.mp3"')
   expect(html).toContain('<option value="basic" selected="">Basic</option><option value="advanced">Advanced</option><option value="expert">Expert</option>')
   expect(html).toContain('<button type="submit" disabled="">Upload audio</button>')
-  expect(html).toContain('changes it for every class that uses this location')
+  expect(html).toContain('Clips for shared locations are shared, so replacing one changes it for every class that uses the location.')
+  expect(html).toContain('Clips for locations you added are only for this class.')
 })

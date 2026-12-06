@@ -11,17 +11,11 @@ const FIELDS: { name: keyof SignupInfo; label: string; type: string }[] = [
   { name: 'first_name', label: 'First name', type: 'text' },
   { name: 'last_name', label: 'Last name', type: 'text' },
   { name: 'username', label: 'Username', type: 'text' },
-  { name: 'student_number', label: 'Student number', type: 'text' },
   { name: 'email', label: 'Email', type: 'email' },
   { name: 'password', label: 'Password', type: 'password' },
 ]
 
-const EMPTY: SignupInfo = { email: '', password: '', first_name: '', last_name: '', student_number: '', username: '' }
-
-// Teachers don't have a student number.
-export function signupFields(accountType: AccountType) {
-  return accountType === 'teacher' ? FIELDS.filter((field) => field.name !== 'student_number') : FIELDS
-}
+const EMPTY: SignupInfo = { email: '', password: '', first_name: '', last_name: '', username: '' }
 
 export default function CreateAccountPage({ onCreated, onBack }: Props) {
   const [accountType, setAccountType] = useState<AccountType>('student')
@@ -62,7 +56,7 @@ export default function CreateAccountPage({ onCreated, onBack }: Props) {
           ))}
         </fieldset>
         {accountType === 'teacher' && <p>Your email must be approved by an admin before you can create a teacher account.</p>}
-        {signupFields(accountType).map(({ name, label, type }) => (
+        {FIELDS.map(({ name, label, type }) => (
           <p key={name}>
             <label htmlFor={name}>{label}</label>
             <br />

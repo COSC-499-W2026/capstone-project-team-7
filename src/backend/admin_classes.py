@@ -1,4 +1,4 @@
-"""Admin: archive and un-archive a class. Nothing else changes, so un-archiving restores it exactly."""
+"""Admin: list every class, and archive or un-archive one. Archiving changes nothing else, so un-archiving restores it."""
 
 from uuid import UUID
 
@@ -9,6 +9,34 @@ from admin import database_unavailable, require_admin
 from database import get_connection
 
 router = APIRouter(prefix="/api/admin/classes", tags=["admin"], dependencies=[Depends(require_admin)])
+TEACHER_FIELDS = ("id", "first_name", "last_name", "email", "archived_at", "archived_by")
+
+
+@router.get("", summary="List every class, active first, with its teacher and students")
+def list_classes():
+    try:
+        with get_connection() as connection:
+            classes = connection.execute(
+                """SELECT classes.id, classes.name, classes.language_code, classes.class_code, classes.archived_at,
+                    t.id AS teacher_id, t.first_name AS teacher_first_name, t.last_name AS teacher_last_name,
+                    t.email AS teacher_email, t.archived_at AS teacher_archived_at, t.archived_by AS teacher_archived_by
+                FROM classes JOIN users t ON t.id = classes.teacher_id
+                ORDER BY classes.archived_at IS NOT NULL, lower(classes.name), classes.id""",
+            ).fetchall()
+            enrollments = connection.execute(
+                """SELECT e.class_id, u.id, u.first_name, u.last_name, u.username, e.status, u.archived_at, u.archived_by
+                FROM class_enrollments e JOIN users u ON u.id = e.student_id
+                ORDER BY lower(u.last_name), lower(u.first_name), u.id""",
+            ).fetchall()
+    except (psycopg.Error, RuntimeError):
+        raise database_unavailable() from None
+    students = {}
+    for student in enrollments:
+        students.setdefault(student.pop("class_id"), []).append(student)
+    for classroom in classes:
+        classroom["teacher"] = {field: classroom.pop("teacher_" + field) for field in TEACHER_FIELDS}
+        classroom["students"] = students.get(classroom["id"], [])
+    return classes
 
 
 def locked_class(connection, class_id):
