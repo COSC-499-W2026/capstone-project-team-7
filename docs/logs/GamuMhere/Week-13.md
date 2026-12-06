@@ -195,12 +195,16 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 
 ## Code reviews for teammates
 
-**PR #330: Keep a class's own locations out of games except its assigned hunts (Ashish), open**
+**PR #330: Keep a class's own locations out of games except its assigned hunts (Ashish), merged**
 
 - I approved and ran the full backend suite locally. My first question was what actually makes a clue class-only, and #332 answers it, so this works well as the groundwork PR.
 
-**PR #332: Save a teacher's new location for their class only (Ashish), open**
+**PR #332: Save a teacher's new location for their class only (Ashish), merged**
 
 - I requested changes. It answers my question from #330, and all backend tests pass. But because of `PRIMARY KEY (location_id, language_code)`, if another French class already added LIB 305, this teacher gets "This room already has a clue in this language" for a room they can't see. I asked for the README and error message to mention it, with a follow-up issue for the real fix.
 - Ashish changed the 409 message to say the room may belong to another class, added the limit to the README, and opened #338 for the real fix. 
 
+**PR #346: Admins create classes for approved teachers (Dan), open**
+
+- I requested changes, because the backend tests failed. `approved_teacher_id()` dropped the archived-teacher check that's on `main`, so `test_archived_teacher_is_refused_and_class_unchanged` fails, and admins could create or reassign classes for archived teachers. I asked Dan to select `users.archived_at` in the helper and keep the 409 "That teacher is archived".
+- I also pointed out that the frontend doesn't compile: `createClassForTeacher` isn't imported in `AdminDashboard.tsx`, and the extra error-message argument doesn't fit `adminRequest` on `main`.
