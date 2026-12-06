@@ -1,6 +1,8 @@
 import pytest
+from fastapi import HTTPException
 
 from database import get_connection
+from game_session import StartGameRequest, create_game
 from test_game_session import add_locations, client, game_db, game_locations, login, URL
 from utils.audio_storage import audio_path
 from utils.ready_locations import ready_location_ids
@@ -85,4 +87,101 @@ def test_fewer_than_five_ready_locations_is_a_conflict(game_db, client):
     assert response.json() == {"detail": "Not enough locations for this language yet"}
     with get_connection() as db:
         assert db.execute("SELECT count(*) FROM game_sessions").fetchone()["count"] == 0
+
+
+def add_class(language_code="fr"):
+    with get_connection() as db:
+        teacher = db.execute("SELECT id FROM users WHERE role = 'teacher'").fetchone()["id"]
+        db.execute("INSERT INTO teachers (user_id) VALUES (%s) ON CONFLICT DO NOTHING", (teacher,))
+        return db.execute("""INSERT INTO classes (teacher_id, name, language_code)
+            VALUES (%s, 'French 101', %s) RETURNING id""", (teacher, language_code)).fetchone()["id"]
+
+
+def make_class_only(location_ids, class_id):
+    with get_connection() as db:
+        db.execute("UPDATE location_clues SET class_id = %s WHERE location_id = ANY(%s)", (class_id, location_ids))
+
+
+def add_hunt(class_id):
+    with get_connection() as db:
+        return db.execute("""INSERT INTO assigned_hunts (class_id, language_code, difficulty)
+            VALUES (%s, 'fr', 'basic') RETURNING id""", (class_id,)).fetchone()["id"]
+
+
+def ready_for_class(class_id):
+    with get_connection() as db:
+        return set(ready_location_ids(db, "fr", "basic", class_id=class_id))
+
+
+def start_hunt_game(student_id, hunt_id):
+    return create_game(student_id, StartGameRequest(language_code="fr"), hunt_id)["game_id"]
+
+
+def test_class_only_location_is_ready_for_its_own_class_only(game_db):
+    french = add_locations(3, "fr")
+    mine, other = add_class(), add_class()
+    make_class_only(french[:1], mine)
+    assert ready_for_class(mine) == set(french)
+    assert ready_for_class(other) == set(french[1:])
+    assert ready("fr", "basic") == set(french[1:])
+
+
+def test_normal_game_never_picks_a_class_only_location(game_db, client):
+    french = add_locations(6, "fr")
+    make_class_only(french[:1], add_class())
+    login(client)
+    for _ in range(5):
+        response = client.post(URL)
+        assert response.status_code == 201
+        assert {row["location_id"] for row in game_locations(response.json()["game_id"])} == set(french[1:])
+
+
+def test_hunt_game_uses_its_class_only_locations_and_other_classes_cannot(game_db):
+    french = add_locations(5, "fr")
+    mine, other = add_class(), add_class()
+    make_class_only(french, mine)
+    game_id = start_hunt_game(game_db, add_hunt(mine))
+    assert {row["location_id"] for row in game_locations(game_id)} == set(french)
+    with pytest.raises(HTTPException) as error:
+        start_hunt_game(game_db, add_hunt(other))
+    assert error.value.status_code == 409
+    with pytest.raises(HTTPException) as error:
+        create_game(game_db, StartGameRequest(language_code="fr"))
+    assert error.value.status_code == 409
+
+
+def test_skip_never_offers_another_class_only_location(game_db, client):
+    french = add_locations(6, "fr")
+    mine, other = add_class(), add_class()
+    make_class_only(french[:1], mine)
+    game_id = start_hunt_game(game_db, add_hunt(other))
+    login(client)
+    response = client.post(f"/api/game/{game_id}/skip?position=1&revision=0")
+    assert response.status_code == 409
+    assert {row["location_id"] for row in game_locations(game_id)} == set(french[1:])
+
+
+def test_skip_offers_its_own_class_only_location_even_after_the_hunt_is_deleted(game_db, client):
+    french = add_locations(6, "fr")
+    mine = add_class()
+    make_class_only(french, mine)
+    hunt_id = add_hunt(mine)
+    game_id = start_hunt_game(game_db, hunt_id)
+    spare = (set(french) - {row["location_id"] for row in game_locations(game_id)}).pop()
+    with get_connection() as db:
+        db.execute("DELETE FROM assigned_hunts WHERE id = %s", (hunt_id,))
+    login(client)
+    assert client.post(f"/api/game/{game_id}/skip?position=1&revision=0").status_code == 200
+    assert game_locations(game_id)[0]["location_id"] == spare
+
+
+def test_deleting_a_class_removes_its_class_only_clues_but_keeps_the_location(game_db):
+    french = add_locations(2, "fr")
+    mine = add_class()
+    make_class_only(french[:1], mine)
+    with get_connection() as db:
+        db.execute("DELETE FROM classes WHERE id = %s", (mine,))
+        assert db.execute("SELECT count(*) FROM locations").fetchone()["count"] == 2
+        assert db.execute("SELECT count(*) FROM location_clues WHERE location_id = %s",
+                          (french[0],)).fetchone()["count"] == 0
 
