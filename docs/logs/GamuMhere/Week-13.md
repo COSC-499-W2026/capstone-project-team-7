@@ -1,6 +1,6 @@
 # Week 13 Individual Log: Gamu
 
-Team 7 | Repo: capstone-project-team-7 | PRs this week: #321 (signup without a student number), #322 (add students by username), #323 (CI uses fewer minutes), #326 (archive classes), #327 (archive students and teachers), #328 (admin roster of all classes), #336 (demo: usernames instead of student numbers) and #337 (demo: admin archiving, add admins, login and signup messages). All are open, waiting for review.
+Team 7 | Repo: capstone-project-team-7 | PRs this week: #321 (signup without a student number), #322 (add students by username), #323 (CI uses fewer minutes), #326 (archive classes), #327 (archive students and teachers), #328 (admin roster of all classes), #336 (demo: usernames instead of student numbers) and #337 (demo: admin archiving, add admins, login and signup messages). All 8 merged into `main` 
 
 I worked on two pieces of client feedback. First, the client asked us to stop collecting student numbers for privacy reasons, so students now sign up without one, and teachers and admins add students to a class by username. Second, the client and our TA said student records are often needed for months or years after someone leaves, so admins now archive and un-archive classes, students and teachers instead of deleting them. I also built the demo screens for both for our final M1 demo, and made CI use fewer GitHub Actions minutes so we're less likely to get locked again. Finally, I updated the DFDs and the system architecture diagram to match the app.
 
@@ -12,7 +12,7 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 ---
 
 
-## PR #321: Students sign up without a student number (branch `311-students-sign-up-without-a-student-number-backend`, into `main`), open, waiting for review
+## PR #321: Students sign up without a student number (branch `311-students-sign-up-without-a-student-number-backend`, into `main`), merged
 
 **Size:** 8 files changed, +44 / -28 lines.
 
@@ -34,7 +34,7 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 - [CI run](https://github.com/COSC-499-W2026/capstone-project-team-7/actions/runs/47171452101) passed: 1082 backend and 299 frontend tests.
 
 
-## PR #322: Teachers and admins add students to a class by username (branch `313-teachers-and-admins-add-students-to-a-class-by-username-backend`, into `main`), open, waiting for review
+## PR #322: Teachers and admins add students to a class by username (branch `313-teachers-and-admins-add-students-to-a-class-by-username-backend`, into `main`), merged
 
 **Size:** 8 files changed, +54 / -52 lines.
 
@@ -45,7 +45,8 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 
 - The lookup matches `lower(username)`, which fits the existing `users_username_unique` index, so "Ada" and "ada" find the same student. A teacher's or admin's username isn't found.
 - The old `{"student_number": ...}` body is rejected with 422, and the 404 and 409 messages are unchanged.
-- Limitation: the frontend breaks until #336 merges, because "Add student" still sends a student number.
+- Limitation: on its own, this breaks the frontend's "Add student", which still sent a student number. #336 fixes it, and both merged on December 5.
+
 
 **Architecture receipts**
 
@@ -57,9 +58,7 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 - [CI run](https://github.com/COSC-499-W2026/capstone-project-team-7/actions/runs/47173827610) passed: 1085 backend and 299 frontend tests.
 
 
-
-
-## PR #326: Admins archive and un-archive a class (branch `316-admins-archive-a-class`, into `main`), open, waiting for review
+## PR #326: Admins archive and un-archive a class (branch `316-admins-archive-a-class`, into `main`), merged
 
 **Size:** 7 files changed, +154 / -2 lines.
 
@@ -71,7 +70,7 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 - An archived class code gets the same 404 "Class not found" as an unknown code, so it doesn't reveal that the class exists. An archived class also can't get new hunts (409).
 - A class can't be un-archived while its teacher is archived.
 - The class row is locked (`FOR UPDATE`) while it's checked and changed, so two admins can't change the same class at once.
-- Limitation: archiving stops new hunts, but students in the class still see and can play hunts that were already assigned, because the student hunt list doesn't check `archived_at` yet. #328 fixes this.
+- Limitation: archiving stops new hunts, but students in the class still see and can play hunts that were already assigned, because the student hunt list doesn't check `archived_at` yet. #328 hides those hunts from students, and I'll open an issue to also block playing them
 
 **Architecture receipts**
 
@@ -83,7 +82,7 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 - [CI run](https://github.com/COSC-499-W2026/capstone-project-team-7/actions/runs/47183779246) passed: 1102 backend and 299 frontend tests.
 
 
-## PR #327: Archive and un-archive students and teachers instead of deleting them (branch `318-archive-and-un-archive-students-and-teachers-instead-of-deleting-them`, into `main`), open, waiting for review
+## PR #327: Archive and un-archive students and teachers instead of deleting them (branch `318-archive-and-un-archive-students-and-teachers-instead-of-deleting-them`, into `main`), merged
 
 **Size:** 9 files changed, +214 / -250 lines.
 
@@ -108,7 +107,7 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 - [CI run](https://github.com/COSC-499-W2026/capstone-project-team-7/actions/runs/47216663635) passed: 1121 backend and 299 frontend tests.
 
 
-## PR #328: Admin roster of every active and archived class (branch `319-admin-roster-of-every-active-and-archived-class`, into `main`), open, waiting for review
+## PR #328: Admin roster of every active and archived class (branch `319-admin-roster-of-every-active-and-archived-class`, into `main`), merged
 
 **Size:** 8 files changed, +102 / -7 lines.
 
@@ -130,7 +129,7 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 - [CI run](https://github.com/COSC-499-W2026/capstone-project-team-7/actions/runs/47244478787) passed: 1109 backend and 299 frontend tests.
 
 
-## PR #336: Demo roster and dashboard use usernames instead of student numbers (branch `312-demo-frontend-roster-and-dashboard-stop-using-the-student-number`, into `main`), open, waiting for review
+## PR #336: Demo roster and dashboard use usernames instead of student numbers (branch `312-demo-frontend-roster-and-dashboard-stop-using-the-student-number`, into `main`), merged
 
 **Size:** 7 files changed, +32 / -43 lines.
 
@@ -155,7 +154,7 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 ![Student added back by username](screenshots/week-13/add%20student%20by%20username.png)
 
 
-## PR #337: Demo admin archiving, add admins, login and signup messages (branch `335-demo-frontend-demo-frontend-admin-archiving-buttons-login-error-messages-signup-without-student-number`, into `main`), open, waiting for review
+## PR #337: Demo admin archiving, add admins, login and signup messages (branch `335-demo-frontend-demo-frontend-admin-archiving-buttons-login-error-messages-signup-without-student-number`, into `main`), merged
 
 **Size:** 9 files changed, +373 / -62 lines.
 
@@ -175,7 +174,7 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 
 **Testing receipts**
 
-- [CI run](https://github.com/COSC-499-W2026/capstone-project-team-7/actions/runs/47386220874): the frontend check passed (322 tests), but the backend check failed in 771 tests with a `TypeError` inside FastAPI's own installed package (`fastapi/telemetry`), not in our code. #336 passed with the same backend code, so it looks like a package version problem in CI.
+[CI run](https://github.com/COSC-499-W2026/capstone-project-team-7/actions/runs/47592382256) passed.
 - I checked it by hand with extra demo data (9 classes, 2 archived): an archived student can't log in, a teacher with an active class can't be archived, and a new admin can log in.
 
 ![Admin class view with archive buttons](screenshots/week-13/admin%20class%20archive%20buttons.png)
@@ -183,9 +182,6 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 ![Archived student login message](screenshots/week-13/archived%20student%20login.png)
 
 
-## DFDs and system architecture (commits `e7ec295` and `a1a44ad` on the `docs` branch), not merged into `main` yet
-
-**Files:** `docs/design/DFDs/dfd-level0.png`, `docs/design/DFDs/main-dfd-level1.png` and `docs/design/system_architecture.png`.
 
 - The diagrams were last updated on November 20, and a lot was added since: archiving, class reports, guest runs, skips and hints, profile edits and email verification.
 - Therefore, I updated the DFDs and the system architecture to match what the app does now.
@@ -206,4 +202,5 @@ More screenshots of the UI for each frontend PR are in the PR descriptions on Gi
 **PR #332: Save a teacher's new location for their class only (Ashish), open**
 
 - I requested changes. It answers my question from #330, and all backend tests pass. But because of `PRIMARY KEY (location_id, language_code)`, if another French class already added LIB 305, this teacher gets "This room already has a clue in this language" for a room they can't see. I asked for the README and error message to mention it, with a follow-up issue for the real fix.
+- Ashish changed the 409 message to say the room may belong to another class, added the limit to the README, and opened #338 for the real fix. 
 
