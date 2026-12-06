@@ -53,7 +53,8 @@ def reassign(email="teacher@example.com", token="admin-token"):
 def test_admin_reassigns_class_to_approved_teacher(monkeypatch):
     teacher_id = uuid4()
     # Rows: admin session, approved teacher, updated class.
-    connection = FakeConnection({"role": "admin"}, {"user_id": teacher_id}, {"id": uuid4(), "teacher_id": teacher_id})
+    connection = FakeConnection({"role": "admin"}, {"user_id": teacher_id, "archived_at": None},
+                                {"id": uuid4(), "teacher_id": teacher_id})
     use_connection(monkeypatch, connection)
 
     response = reassign()
@@ -70,6 +71,17 @@ def test_unapproved_teacher_is_rejected_and_class_unchanged(monkeypatch):
 
     assert response.status_code == 400
     assert response.json() == {"detail": "Invalid teacher"}
+    assert not any(query.startswith("UPDATE") for query in connection.queries)
+
+
+def test_archived_teacher_is_refused_and_class_unchanged(monkeypatch):
+    connection = FakeConnection({"role": "admin"}, {"user_id": uuid4(), "archived_at": "2026-12-01"})
+    use_connection(monkeypatch, connection)
+
+    response = reassign()
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "That teacher is archived"}
     assert not any(query.startswith("UPDATE") for query in connection.queries)
 
 
