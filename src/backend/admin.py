@@ -29,7 +29,7 @@ class AdminClassCreate(ClassCreate):
 
 def approved_teacher_id(connection, email):
     teacher = connection.execute(
-        """SELECT teachers.user_id FROM teachers
+        """SELECT teachers.user_id, users.archived_at FROM teachers
         JOIN users ON users.id = teachers.user_id
         JOIN authorized_teacher_emails approved ON approved.email = lower(users.email)
         WHERE lower(users.email) = lower(%s)""",
@@ -37,6 +37,8 @@ def approved_teacher_id(connection, email):
     ).fetchone()
     if teacher is None:
         raise HTTPException(status_code=400, detail="Invalid teacher")
+    if teacher["archived_at"] is not None:
+        raise HTTPException(status_code=409, detail="That teacher is archived")
     return teacher["user_id"]
 
 

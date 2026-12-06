@@ -60,7 +60,7 @@ def create_class(**fields):
 def test_admin_creates_class_for_approved_teacher(monkeypatch):
     teacher_id = uuid4()
     classroom = {"id": uuid4(), "name": "French 101", "language_code": "fr", "class_code": "EXAMPLE"}
-    connection = FakeConnection({"role": "admin"}, {"user_id": teacher_id}, classroom)
+    connection = FakeConnection({"role": "admin"}, {"user_id": teacher_id, "archived_at": None}, classroom)
     use_connection(monkeypatch, connection)
 
     response = create_class()
@@ -82,12 +82,16 @@ def test_admin_class_creation_rejects_invalid_input(monkeypatch, invalid):
     assert create_class(**invalid).status_code == 422
 
 
-def test_admin_class_creation_rejects_unavailable_teacher(monkeypatch):
-    connection = FakeConnection({"role": "admin"}, None)
+@pytest.mark.parametrize("teacher,status,detail", [
+    (None, 400, "Invalid teacher"),
+    ({"user_id": uuid4(), "archived_at": "2026-12-01"}, 409, "That teacher is archived"),
+])
+def test_admin_class_creation_rejects_unavailable_teacher(monkeypatch, teacher, status, detail):
+    connection = FakeConnection({"role": "admin"}, teacher)
     use_connection(monkeypatch, connection)
     response = create_class()
-    assert response.status_code == 400
-    assert response.json() == {"detail": "Invalid teacher"}
+    assert response.status_code == status
+    assert response.json() == {"detail": detail}
     assert not any(query.startswith("INSERT") for query in connection.queries)
 
 

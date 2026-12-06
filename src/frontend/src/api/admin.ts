@@ -13,9 +13,12 @@ const ADMIN_ERRORS: RequestErrors = {
   useDetail: true,
 }
 
-async function adminRequest(path: string, method: string, body?: object): Promise<void> {
+async function adminRequest(path: string, method: string, body?: object, validationMessage?: string): Promise<void> {
   const options = body ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method }
-  await apiRequest(`/api/admin${path}`, options, ADMIN_ERRORS)
+  const errors = validationMessage
+    ? { ...ADMIN_ERRORS, statuses: { ...ADMIN_ERRORS.statuses, 422: validationMessage } }
+    : ADMIN_ERRORS
+  await apiRequest(`/api/admin${path}`, options, errors)
 }
 
 export function approveTeacher(email: string) {

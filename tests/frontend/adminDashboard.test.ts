@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  approveTeacher, createAdmin, deleteAdmin, getAllClasses, getOtherAdmins, reassignClass, setArchived, type AdminClass,
+  approveTeacher, createAdmin, createClassForTeacher, deleteAdmin, getAllClasses, getOtherAdmins, reassignClass, setArchived,
+  type AdminClass,
 } from '../../src/frontend/src/api/admin'
 import { SessionEndedError } from '../../src/frontend/src/api/sessionEnded'
 import AdminClassList from '../../src/frontend/src/components/AdminClassList'
@@ -31,7 +32,7 @@ test.each([
 test.each([
   [400, {}, 'Choose a registered, approved teacher'], [403, {}, 'Admin access required'],
   [404, { detail: 'Class not found' }, 'Class not found'], [409, { detail: 'That teacher is archived' }, 'That teacher is archived'],
-  [409, {}, 'Could not save changes'], [422, {}, 'Check the email and class ID'],
+  [409, {}, 'Could not save changes'],
   [503, { detail: 'Database unavailable' }, 'Could not save changes'],
 ])('admin operations explain failure %s', async (status, body, message) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => body }))
@@ -41,6 +42,13 @@ test.each([
 test('expired sessions return to login', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }))
   for (const operation of operations) await expect(operation()).rejects.toThrow(SessionEndedError)
+})
+
+test('admin operations explain validation errors', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 422, json: async () => ({}) }))
+  await expect(operations[0]()).rejects.toThrow('Check the email and class ID')
+  await expect(operations[1]()).rejects.toThrow('Check the email and class ID')
+  await expect(operations[2]()).rejects.toThrow('Enter a class name, supported language, and valid teacher email')
 })
 
 test('network failures allow retry', async () => {
@@ -53,8 +61,8 @@ test('network failures allow retry', async () => {
 
 test('dashboard contains labelled required fields, separate forms and logout', () => {
   const html = renderToStaticMarkup(createElement(AdminDashboard, { onLogout: vi.fn() }))
-  expect(html.match(/<form/g)).toHaveLength(4)
-  expect(html.match(/type="email" required/g)).toHaveLength(3)
+  expect(html.match(/<form/g)).toHaveLength(5)
+  expect(html.match(/type="email" required/g)).toHaveLength(4)
   for (const text of ['Admin dashboard', 'Approve email', 'Reassign class', 'Choose a class', 'Add an admin account', 'Delete an admin account', 'Log out', 'Enrollments and progress are kept.', 'All classes', 'Loading classes...']) expect(html).toContain(text)
   expect(html).not.toContain('role="alert"')
 })
