@@ -2,12 +2,12 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
 import { signup, signupAndLogin } from '../../src/frontend/src/api/signup'
-import CreateAccountPage, { signupFields } from '../../src/frontend/src/pages/CreateAccountPage'
+import CreateAccountPage from '../../src/frontend/src/pages/CreateAccountPage'
 import LoginPage from '../../src/frontend/src/pages/LoginPage'
 
 const info = {
   email: 'sam@student.ubc.ca', password: 'secret123', first_name: 'Sam',
-  last_name: 'Lee', student_number: '12345678', username: 'samlee',
+  last_name: 'Lee', username: 'samlee',
 }
 
 // Pretend to be the backend so the tests don't need a real server.
@@ -39,7 +39,7 @@ test('sends the student details to the signup endpoint', async () => {
 test('an email already in use shows a clear message', async () => {
   fakeBackend(409, { detail: 'Account details already in use' })
 
-  await expect(signup(info)).rejects.toThrow('That email, username or student number is already in use.')
+  await expect(signup(info)).rejects.toThrow('That email or username is already in use.')
 })
 
 test('a short password says how long it must be', async () => {
@@ -52,12 +52,6 @@ test('a long username says how long it can be', async () => {
   fakeBackend(422, { detail: [{ type: 'string_too_long', loc: ['body', 'username'] }] })
 
   await expect(signup({ ...info, username: 'a'.repeat(51) })).rejects.toThrow('Username must be 50 characters or fewer.')
-})
-
-test('a long student number says how long it can be', async () => {
-  fakeBackend(422, { detail: [{ type: 'string_too_long', loc: ['body', 'student_number'] }] })
-
-  await expect(signup({ ...info, student_number: '1'.repeat(31) })).rejects.toThrow('Student number must be 30 characters or fewer.')
 })
 
 test('a blank field still asks to fill in every field', async () => {
@@ -106,7 +100,7 @@ test('if the automatic login fails the account is still created and they go to t
 test('if signup fails it never tries to log in', async () => {
   const fetchMock = fakeSignupThenLogin(409, 200)
 
-  await expect(signupAndLogin(info)).rejects.toThrow('That email, username or student number is already in use.')
+  await expect(signupAndLogin(info)).rejects.toThrow('That email or username is already in use.')
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
@@ -124,21 +118,22 @@ test('the login page shows the account created message', () => {
 
 test('the create account page asks for every signup field and links back to login', () => {
   const html = renderToStaticMarkup(createElement(CreateAccountPage, { onCreated: () => {}, onBack: () => {} }))
-  for (const id of ['first_name', 'last_name', 'username', 'student_number', 'email', 'password']) {
+  for (const id of ['first_name', 'last_name', 'username', 'email', 'password']) {
     expect(html).toContain(`id="${id}"`)
   }
+  expect(html.match(/<input id=/g)).toHaveLength(5)
+  expect(html).not.toContain('Student number')
   expect(html).toContain('Back to login')
 })
 
-test('a teacher signup goes to the teacher endpoint without a student number', async () => {
+test('a teacher signup goes to the teacher endpoint with the same details', async () => {
   const fetchMock = fakeBackend(201, { id: 'abc', role: 'teacher' })
-  const { student_number: _, ...teacherInfo } = info
 
   await expect(signup(info, 'teacher')).resolves.toBeUndefined()
   expect(fetchMock).toHaveBeenCalledWith('/api/auth/teacher/signup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(teacherInfo),
+    body: JSON.stringify(info),
   })
 })
 
@@ -148,7 +143,7 @@ test('a teacher email that is not approved says to ask an admin', async () => {
   await expect(signup(info, 'teacher')).rejects.toThrow("This email hasn't been approved for a teacher account. Ask an admin to approve it.")
 })
 
-test('a teacher email already in use does not mention a student number', async () => {
+test('a teacher email already in use shows the same message', async () => {
   fakeBackend(409, { detail: 'Email or username already in use' })
 
   await expect(signup(info, 'teacher')).rejects.toThrow('That email or username is already in use.')
@@ -172,9 +167,4 @@ test('the create account page lets you choose student or teacher, with student p
   expect(html).toContain("I&#x27;m a teacher")
   expect(html).toMatch(/checked="" value="student"/)
   expect(html).not.toMatch(/checked="" value="teacher"/)
-})
-
-test('teachers are not asked for a student number, students are', () => {
-  expect(signupFields('student').map((field) => field.name)).toContain('student_number')
-  expect(signupFields('teacher').map((field) => field.name)).toEqual(['first_name', 'last_name', 'username', 'email', 'password'])
 })

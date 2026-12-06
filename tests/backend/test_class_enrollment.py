@@ -9,14 +9,13 @@ from database import get_connection
 from test_teacher_access import access_db, client, login
 
 URL = "/api/teacher/classes/{}/students"
-STUDENT_NUMBER = "12345678"
+USERNAME = "student"
 
 
 @pytest.fixture
 def enroll_db(access_db):
     with get_connection() as db:
-        db.execute("""INSERT INTO students (user_id, student_number)
-            SELECT id, %s FROM users WHERE email = 'student@example.com'""", (STUDENT_NUMBER,))
+        db.execute("INSERT INTO students (user_id) SELECT id FROM users WHERE email = 'student@example.com'")
     return access_db
 
 
@@ -25,17 +24,17 @@ def enrollments():
         return db.execute("SELECT class_id, student_id FROM class_enrollments").fetchall()
 
 
-def enroll(client, class_id, student_number=STUDENT_NUMBER):
-    return client.post(URL.format(class_id), json={"student_number": student_number})
+def enroll(client, class_id, username=USERNAME):
+    return client.post(URL.format(class_id), json={"username": username})
 
 
 def test_teacher_enrolls_student_in_owned_class(enroll_db, client):
     login(client)
-    response = enroll(client, enroll_db, " 12345678 ")
+    response = enroll(client, enroll_db, " STUDENT ")
     assert response.status_code == 201
     body = response.json()
     assert body == {"class_id": enroll_db, "student_id": body["student_id"],
-                    "student_number": STUDENT_NUMBER}
+                    "username": USERNAME}
     assert [(str(row["class_id"]), str(row["student_id"])) for row in enrollments()] == [
         (enroll_db, body["student_id"])]
 
@@ -58,17 +57,18 @@ def test_missing_or_unowned_class_is_hidden(enroll_db, client):
     assert enrollments() == []
 
 
-def test_unknown_student_number_is_not_found(enroll_db, client):
+@pytest.mark.parametrize("username", ["nobody", "teacher2"])
+def test_unknown_or_non_student_username_is_not_found(enroll_db, client, username):
     login(client)
-    response = enroll(client, enroll_db, "99999999")
+    response = enroll(client, enroll_db, username)
     assert response.status_code == 404
     assert response.json() == {"detail": "Student not found"}
     assert enrollments() == []
 
 
-@pytest.mark.parametrize("body", [{}, {"student_number": "   "}, {"student_number": "1" * 31},
-                                  {"student_number": 12345678},
-                                  {"student_number": STUDENT_NUMBER, "role": "admin"}])
+@pytest.mark.parametrize("body", [{}, {"username": "   "}, {"username": "u" * 51},
+                                  {"username": 12345678}, {"student_number": "12345678"},
+                                  {"username": USERNAME, "role": "admin"}])
 def test_invalid_body_is_rejected(enroll_db, client, body):
     login(client)
     assert client.post(URL.format(enroll_db), json=body).status_code == 422

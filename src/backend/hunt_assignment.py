@@ -98,15 +98,17 @@ def assign_hunt(class_id: UUID, info: HuntAssignmentRequest, user=Depends(requir
     try:
         with get_connection() as connection:
             classroom = connection.execute(
-                "SELECT teacher_id, language_code FROM classes WHERE id = %s", (class_id,),
+                "SELECT teacher_id, language_code, archived_at FROM classes WHERE id = %s", (class_id,),
             ).fetchone()
             if not classroom:
                 raise HTTPException(status_code=404, detail="Class not found")
             if classroom["teacher_id"] != user["id"]:
                 raise HTTPException(status_code=403, detail="You can only assign hunts to your own classes")
+            if classroom["archived_at"] is not None:
+                raise HTTPException(status_code=409, detail="This class is archived")
             language = classroom["language_code"]
             if info.building is not None:
-                ready = ready_location_ids(connection, language, info.difficulty, info.building)
+                ready = ready_location_ids(connection, language, info.difficulty, info.building, class_id)
                 if len(ready) < LOCATIONS_PER_HUNT:
                     raise HTTPException(
                         status_code=409,
@@ -131,7 +133,7 @@ def list_hunt_buildings(class_id: UUID, access=Depends(teacher_connection)):
     classroom = owned_class(connection, class_id, teacher_id)
     if not classroom:
         raise HTTPException(status_code=404, detail="Class not found")
-    locations = ready_locations(connection, classroom["language_code"], Difficulty.BASIC)
+    locations = ready_locations(connection, classroom["language_code"], Difficulty.BASIC, class_id=class_id)
     counts = Counter(location["building"] for location in locations)
     return sorted(building for building, count in counts.items() if count >= LOCATIONS_PER_HUNT)
 

@@ -11,6 +11,7 @@ from database import get_connection
 from difficulties import Difficulty
 from teacher_access import database_unavailable, owned_class, require_teacher, teacher_connection
 from utils.audio_storage import audio_path, is_mp3, save_audio
+from utils.ready_locations import IN_CLASS_POOL
 from utils.request_body import read_limited_body
 
 router = APIRouter(prefix="/api/teacher/classes", tags=["teacher"])
@@ -31,16 +32,16 @@ def class_language(connection, class_id, teacher_id):
     return classroom["language_code"]
 
 
-@router.get("/{class_id}/locations", summary="List the locations with a clue in the class's language")
+@router.get("/{class_id}/locations", summary="List the shared locations and this class's own, with a clue in its language")
 def list_locations(class_id: UUID, access=Depends(teacher_connection)):
     connection, teacher_id = access
     language_code = class_language(connection, class_id, teacher_id)
     locations = connection.execute(
         """SELECT locations.id, locations.building, locations.room_number FROM locations
         JOIN location_clues ON location_clues.location_id = locations.id
-        WHERE location_clues.language_code = %s
+        WHERE location_clues.language_code = %s AND """ + IN_CLASS_POOL + """
         ORDER BY locations.building, locations.room_number""",
-        (language_code,),
+        (language_code, class_id),
     ).fetchall()
     return [location_summary(location, language_code) for location in locations]
 
@@ -58,8 +59,8 @@ def class_location(class_id, location_id, teacher_id):
             location = connection.execute(
                 """SELECT locations.id, locations.building, locations.room_number FROM locations
                 JOIN location_clues ON location_clues.location_id = locations.id
-                WHERE locations.id = %s AND location_clues.language_code = %s""",
-                (location_id, language_code),
+                WHERE locations.id = %s AND location_clues.language_code = %s AND """ + IN_CLASS_POOL,
+                (location_id, language_code, class_id),
             ).fetchone()
     except (psycopg.Error, RuntimeError):
         raise database_unavailable() from None

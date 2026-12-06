@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/auth")
 SESSION_COOKIE = "session"
 SESSION_LIFETIME = timedelta(days=7)
 GUEST_LIFETIME = timedelta(days=1)
+ARCHIVED = "This account has been archived. Contact your teacher or an admin to reactivate it."
 
 # The frontend sends each role to its own dashboard after login.
 DASHBOARDS = {
@@ -62,7 +63,7 @@ def login(credentials: LoginRequest, response: Response):
                     headers={"Retry-After": str(wait)},
                 )
             user = connection.execute(
-                "SELECT id, password, role FROM users WHERE lower(email) = lower(%s) FOR SHARE",
+                "SELECT id, password, role, archived_at FROM users WHERE lower(email) = lower(%s) FOR SHARE",
                 (credentials.email.strip(),),
             ).fetchone()
             # Unknown email and wrong password get the same error so emails cannot be probed.
@@ -75,6 +76,9 @@ def login(credentials: LoginRequest, response: Response):
                 login_limit.record_failure(connection, key)
                 failed = True
             else:
+                # Only reached with the right password, so it doesn't reveal which emails have accounts.
+                if user.get("archived_at") is not None:
+                    raise HTTPException(status_code=403, detail=ARCHIVED)
                 login_limit.clear_failures(connection, key)
                 # Checked before the session is created so an unusable account gets no cookie.
                 redirect_to = dashboard_for(user["role"])
