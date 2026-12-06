@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { SessionEndedError } from '../api/sessionEnded'
 import { getClassLocations, uploadClueAudio, type ClassLocation } from '../api/teacherLocations'
 import { DIFFICULTIES, DIFFICULTY_NAMES, type Difficulty } from '../utils/difficulties'
+import AddLocationForm from './AddLocationForm'
 
 interface Props { classId: string; disabled: boolean; onSessionEnded: () => void }
 
@@ -47,6 +48,13 @@ export default function ClueAudioForm({ classId, disabled, onSessionEnded }: Pro
     return () => { current = false; active.current = false }
   }, [classId, onSessionEnded, attempt])
 
+  // Reloaded rather than appended: a room that already existed may already have audio.
+  function handleAdded(newLocationId: string) {
+    getClassLocations(classId).then((items) => {
+      if (active.current) { setLocations(items); setLocationId(newLocationId) }
+    }).catch((err) => { if (active.current) showError(err) })
+  }
+
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (disabled || inFlight.current || !selected || !file) return
@@ -89,7 +97,8 @@ export default function ClueAudioForm({ classId, disabled, onSessionEnded }: Pro
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); setMessage('') }} /></p>
         <button type="submit" disabled={locked || !file}>{busy ? 'Uploading...' : selected?.audio[difficulty] ? 'Replace audio' : 'Upload audio'}</button>
       </form>
-      <p>Clips are shared, so replacing one changes it for every class that uses this location.</p>
+      <p>Clips for shared locations are shared, so replacing one changes it for every class that uses the location. Clips for locations you added are only for this class.</p>
+      <AddLocationForm classId={classId} disabled={disabled} onAdded={handleAdded} onSessionEnded={onSessionEnded} />
     </section>
   )
 }
