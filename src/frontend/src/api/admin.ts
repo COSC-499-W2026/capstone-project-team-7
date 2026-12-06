@@ -1,6 +1,5 @@
 import { apiRequest, type RequestErrors } from './request'
 import { SessionEndedError } from './sessionEnded'
-import { apiRequest } from './request'
 
 // 404 and 409 show the backend's own message, e.g. "Un-archive or reassign the teacher first".
 const ADMIN_ERRORS: RequestErrors = {

@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  approveTeacher, createAdmin, deleteAdmin, getAllClasses, getOtherAdmins, reassignClass, setArchived, type AdminClass,
+  approveTeacher, createAdmin, deleteAdmin, getAllClasses, getApprovedTeachers, getOtherAdmins, reassignClass,
+  removeApprovedTeacher, setArchived, type AdminClass,
 } from '../../src/frontend/src/api/admin'
 import { SessionEndedError } from '../../src/frontend/src/api/sessionEnded'
 import AdminClassList from '../../src/frontend/src/components/AdminClassList'
@@ -50,7 +51,7 @@ test('network failures allow retry', async () => {
 
 test('dashboard contains labelled required fields, separate forms and logout', () => {
   const html = renderToStaticMarkup(createElement(AdminDashboard, { onLogout: vi.fn() }))
-  expect(html.match(/<form/g)).toHaveLength(4)
+  expect(html.match(/<form/g)).toHaveLength(5)
   expect(html.match(/type="email" required/g)).toHaveLength(3)
   for (const text of ['Admin dashboard', 'Approve email', 'Reassign class', 'Choose a class', 'Add an admin account', 'Delete an admin account', 'Log out', 'Enrollments and progress are kept.', 'All classes', 'Loading classes...']) expect(html).toContain(text)
   expect(html).not.toContain('role="alert"')
