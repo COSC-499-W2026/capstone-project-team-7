@@ -72,7 +72,7 @@ def test_room_with_a_clue_in_the_language_is_a_conflict(access_db, client):
     assert client.post(locations_url(access_db), json=LIB_305).status_code == 201
     response = client.post(locations_url(access_db), json={**LIB_305, "number_text": "autre"})
     assert response.status_code == 409
-    assert response.json() == {"detail": "This room already has a clue in this language"}
+    assert response.json() == {"detail": "This room already has a clue in this language. It may belong to another class, so you might not see it here."}
     assert rows("SELECT number_text FROM location_clues") == [{"number_text": "trois cent cinq"}]
 
 
