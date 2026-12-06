@@ -28,8 +28,9 @@ class JoinClassRequest(BaseModel):
 def join_class(info: JoinClassRequest, user=Depends(require_student)):
     try:
         with get_connection() as connection:
+            # An archived class's code is treated as unknown, so it doesn't reveal that the class exists.
             classroom = connection.execute(
-                "SELECT id, name, language_code FROM classes WHERE class_code = %s",
+                "SELECT id, name, language_code FROM classes WHERE class_code = %s AND archived_at IS NULL",
                 (info.class_code,),
             ).fetchone()
             if not classroom:
