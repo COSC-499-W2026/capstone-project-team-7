@@ -19,7 +19,11 @@ export default function AddLocationForm({ classId, disabled, onAdded, onSessionE
   const active = useRef(true)
   const inFlight = useRef(false)
 
-  useEffect(() => () => { active.current = false }, [])
+  // Strict Mode runs the cleanup once right after mount, so set the flag again on every setup.
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
 
   const complete = Object.values(fields).every((value) => value.trim() !== '')
 
