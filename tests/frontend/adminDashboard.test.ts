@@ -1,16 +1,21 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { approveTeacher, deleteAdmin, getOtherAdmins, reassignClass } from '../../src/frontend/src/api/admin'
+import { approveTeacher, createClassForTeacher, deleteAdmin, getOtherAdmins, reassignClass } from '../../src/frontend/src/api/admin'
 import { SessionEndedError } from '../../src/frontend/src/api/sessionEnded'
 import AdminDashboard from '../../src/frontend/src/pages/AdminDashboard'
 
-const operations = [() => approveTeacher(' Teacher@Example.com '), () => reassignClass(' c1 ', ' Teacher@Example.com ')]
+const operations = [
+  () => approveTeacher(' Teacher@Example.com '),
+  () => reassignClass(' c1 ', ' Teacher@Example.com '),
+  () => createClassForTeacher(' French 101 ', 'fr', ' Teacher@Example.com '),
+]
 afterEach(() => vi.unstubAllGlobals())
 
 test.each([
   { index: 0, path: '/approved-teachers', method: 'POST', body: { email: 'teacher@example.com' }, status: 201 },
   { index: 1, path: '/classes/c1/teacher', method: 'PATCH', body: { teacher_email: 'teacher@example.com' }, status: 200 },
+  { index: 2, path: '/classes', method: 'POST', body: { name: 'French 101', language_code: 'fr', teacher_email: 'teacher@example.com' }, status: 201 },
 ])('admin operation $index sends normalized input', async ({ index, path, method, body, status }) => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, status })
   vi.stubGlobal('fetch', fetchMock)
@@ -26,7 +31,15 @@ test.each([
   [422, 'Check the email and class ID'], [503, 'Could not save changes'],
 ])('admin operations explain failure %s', async (status, message) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }))
-  for (const operation of operations) await expect(operation()).rejects.toThrow(String(message))
+  for (const operation of operations.slice(0, 2)) await expect(operation()).rejects.toThrow(String(message))
+})
+
+test.each([
+  [400, 'Choose a registered, approved teacher'],
+  [422, 'Enter a class name, supported language, and valid teacher email'],
+])('class creation explains failure %s', async (status, message) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }))
+  await expect(createClassForTeacher('French 101', 'fr', 'teacher@example.com')).rejects.toThrow(String(message))
 })
 
 test('expired sessions return to login', async () => {
@@ -44,9 +57,9 @@ test('network failures allow retry', async () => {
 
 test('dashboard contains labelled required fields, separate forms and logout', () => {
   const html = renderToStaticMarkup(createElement(AdminDashboard, { onLogout: vi.fn() }))
-  expect(html.match(/<form/g)).toHaveLength(3)
-  expect(html.match(/type="email" required/g)).toHaveLength(2)
-  for (const text of ['Admin dashboard', 'Approve email', 'Reassign class', 'Class ID', 'Delete an admin account', 'Log out', 'Enrollments and progress are kept.']) expect(html).toContain(text)
+  expect(html.match(/<form/g)).toHaveLength(4)
+  expect(html.match(/type="email" required/g)).toHaveLength(3)
+  for (const text of ['Admin dashboard', 'Approve email', 'Create a class', 'Class name', 'Choose a language', 'Assigned teacher email', 'Reassign class', 'Class ID', 'Delete an admin account', 'Log out', 'Enrollments and progress are kept.']) expect(html).toContain(text)
   expect(html).not.toContain('role="alert"')
 })
 

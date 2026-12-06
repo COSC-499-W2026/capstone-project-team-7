@@ -1,6 +1,7 @@
 import { SessionEndedError } from './sessionEnded'
 
-async function adminRequest(path: string, method: string, body: object): Promise<void> {
+async function adminRequest(path: string, method: string, body: object,
+  invalidInput = 'Check the email and class ID, then try again'): Promise<void> {
   const res = await fetch(`/api/admin${path}`, {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   }).catch(() => { throw new Error('Could not connect, please try again') })
@@ -10,7 +11,7 @@ async function adminRequest(path: string, method: string, body: object): Promise
     403: 'Admin access required',
     404: 'Class not found',
     409: 'Teacher email already approved',
-    422: 'Check the email and class ID, then try again',
+    422: invalidInput,
   }
   if (!res.ok) throw new Error(errors[res.status] ?? 'Could not save changes, please try again')
 }
@@ -23,6 +24,12 @@ export function reassignClass(classId: string, email: string) {
   return adminRequest(`/classes/${encodeURIComponent(classId.trim())}/teacher`, 'PATCH', {
     teacher_email: email.trim().toLowerCase(),
   })
+}
+
+export function createClassForTeacher(name: string, languageCode: string, email: string) {
+  return adminRequest('/classes', 'POST', {
+    name: name.trim(), language_code: languageCode, teacher_email: email.trim().toLowerCase(),
+  }, 'Enter a class name, supported language, and valid teacher email')
 }
 
 

@@ -1,24 +1,16 @@
 """Classes owned by the signed-in teacher: create, list, and read."""
 
 import logging
-from typing import Annotated
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
 
 from auth import require_teacher
+from class_creation import ClassCreate, insert_class
 from database import get_connection
-from schemas import RequiredText
 
 router = APIRouter(prefix="/api/teacher/classes", tags=["teacher"])
-
-
-class ClassCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    name: RequiredText
-    language_code: Annotated[RequiredText, Field(max_length=5, description="Language code, e.g. 'fr'")]
 
 
 def database_unavailable():
@@ -38,15 +30,7 @@ def teacher_connection(user=Depends(require_teacher)):
 def create_class(info: ClassCreate, user=Depends(require_teacher)):
     try:
         with get_connection() as connection:
-            return connection.execute(
-                """INSERT INTO classes (teacher_id, name, language_code) VALUES (%s, %s, %s)
-                RETURNING id, name, language_code, class_code""",
-                (user["id"], info.name, info.language_code),
-            ).fetchone()
-    except psycopg.errors.ForeignKeyViolation as error:
-        if error.diag.constraint_name != "classes_language_code_fkey":
-            raise database_unavailable() from None
-        raise HTTPException(status_code=422, detail="Unknown language") from None
+            return insert_class(connection, user["id"], info)
     except (psycopg.Error, RuntimeError):
         raise database_unavailable() from None
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { approveTeacher, deleteAdmin, getOtherAdmins, reassignClass, type AdminAccount } from '../api/admin'
+import { approveTeacher, createClassForTeacher, deleteAdmin, getOtherAdmins, reassignClass, type AdminAccount } from '../api/admin'
 import { logout } from '../api/logout'
 import { SessionEndedError } from '../api/sessionEnded'
 import GuestRuns from '../components/GuestRuns'
+import { LANGUAGES } from '../utils/languages'
 
 export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -62,6 +63,14 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       reassign ? 'Class reassigned. Enrollments and progress are preserved.' : 'Teacher email approved for signup.', form)
   }
 
+  function submitNewClass(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    void run(() => createClassForTeacher(String(data.get('name')), String(data.get('languageCode')), String(data.get('email'))),
+      'Class created for the assigned teacher.', form)
+  }
+
   function submitDeletion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
@@ -88,6 +97,20 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           <p>Approve an email before the teacher creates their account.</p>
           <label>Teacher email <input name="email" type="email" required /></label>{' '}
           <button type="submit">Approve email</button>
+        </fieldset>
+      </form>
+      <form onSubmit={submitNewClass}>
+        <fieldset disabled={busy}>
+          <legend>Create a class</legend>
+          <p><label>Class name <input name="name" required /></label></p>
+          <p><label>Language{' '}
+            <select name="languageCode" defaultValue="" required>
+              <option value="">Choose a language</option>
+              {Object.entries(LANGUAGES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            </select>
+          </label></p>
+          <label>Assigned teacher email <input name="email" type="email" required /></label>{' '}
+          <button type="submit">Create class</button>
         </fieldset>
       </form>
       <form onSubmit={(event) => submit(event, true)}>
