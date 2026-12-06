@@ -257,7 +257,7 @@ Teachers can add registered students by student number or confirm removal of the
 enrollment; student accounts are kept. Removed students are listed under "Removed students" with
 the date they were removed, and can be added back. A reload button appears only when loading the roster fails.
 The Clue audio section lists the class's locations with whether each has audio, and uploads an MP3 for the chosen
-location. A location that already has audio shows "Replace audio", because clips are shared by every class using it for now.
+location. A location that already has audio shows "Replace audio", because clips for shared locations are shared by every class using them. Clips for a location a teacher added are only for that class.
 Language labels use the shared `languageName` helper to format language codes from the class API.
 
 Dashboard screenshots (sample data): [assigned classes](docs/screenshots/teacher-dashboard.png)
@@ -370,17 +370,17 @@ Run `python -m pytest tests/backend/test_hunt_progress.py -v` with `TEST_DATABAS
 
 ### Teacher locations and audio API
 
-`GET /api/teacher/classes/{uuid}/locations` lists the locations with a clue in the class's language, each with `id`, `building`, `room_number`, and `audio`, which says whether each difficulty has a clip (`{"basic": true, "advanced": false, "expert": false}`).
+`GET /api/teacher/classes/{uuid}/locations` lists the shared locations and the class's own that have a clue in the class's language, each with `id`, `building`, `room_number`, and `audio`, which says whether each difficulty has a clip (`{"basic": true, "advanced": false, "expert": false}`).
 `PUT /api/teacher/classes/{uuid}/locations/{location_id}/audio` with an MP3 as the raw request body (`Content-Type: audio/mpeg`, up to 5 MB) adds or replaces that location's clip and returns the location. Add `?difficulty=advanced` or `?difficulty=expert` to save that level's clip; without it the Basic clip is saved. Games play the clip for their difficulty. Clips are shared by every class using that location.
-On the teacher dashboard, the Clue audio section lists what each location has and is missing, and has a Difficulty dropdown for uploads.
+On the teacher dashboard, the Clue audio section lists what each location has and is missing, and has a Difficulty dropdown for uploads. Its "Add a location" form takes the building, room, the room number and a description in the class's language, and the latitude and longitude; the new location is for that class's hunts only, and appears in the list once added.
 The My clips section lists the teacher's own clips (see the teacher own clips API) with a player and a Retire button, and an "Add another clip" form with location, difficulty, label, optional description and MP3 file. Own clips are private and don't replace the default clip.
 In the Assign a hunt form, each room where the teacher has an own clip for the chosen difficulty gets a select: "Default clip" or one of their clips. Changing the difficulty clears the choices. The Currently assigned list shows each hunt's chosen clips, e.g. "Own clips: COM 316 (Café clue)".
 Errors: 401 no session, 403 not a teacher, 404 `"Class not found"` (including another teacher's class) or `"Location not found"`, 413 file too large, 422 `"Please upload an MP3 file"` or an unknown difficulty, 503 database or file storage failure. A rejected or failed upload leaves the existing clip in place.
 Run `python -m pytest tests/backend/test_teacher_locations.py tests/backend/test_audio_storage.py -v` with `TEST_DATABASE_URL` set.
 
 `POST /api/teacher/classes/{uuid}/locations` with `{"building": "LIB", "room_number": "305", "number_text": "trois cent cinq", "description_text": "...", "latitude": 49.9401, "longitude": -119.3956}` adds a location with a clue in the class's language and returns 201 with `id`, `building`, `room_number`, `latitude`, `longitude`, and `radius_metres`.
-The building is saved in uppercase, and the building and room must be ones the photo check can read (for example `COM 316` or `EME 1101`). Latitude and longitude are required, since a location can't be edited yet; the arrival radius is 50 metres for every location. If the room already exists, the clue is added to it and its GPS target is left as it was. Locations are shared by every class in that language, and each records the teacher who added it. Teacher-added clues are saved with `base_game` false, and badges don't count them.
-Errors: 401 no session, 403 not a teacher, 404 `"Class not found"` (including another teacher's class), 409 `"This room already has a clue in this language"`, 422 invalid building, room, clue text or coordinates, 503 database failure.
+The building is saved in uppercase, and the building and room must be ones the photo check can read (for example `COM 316` or `EME 1101`). Latitude and longitude are required, since a location can't be edited yet; the arrival radius is 50 metres for every location. If the room already exists, the clue is added to it and its GPS target is left as it was. The new clue belongs to that class only: its hunts can use the location, but other classes, other teachers and dashboard games never see it, and the other classes can't upload audio for it. If the room already has a clue in that language, whether shared or added by any other class, the request returns 409. Known limit: a room can have only one clue per language, so a teacher can be refused for a room they can't see in their own list. The message says so, and per-class clues are a planned follow-up. Each location records the teacher who added it. Teacher-added clues are saved with `base_game` false, and badges don't count them.
+Errors: 401 no session, 403 not a teacher, 404 `"Class not found"` (including another teacher's class), 409 `"This room already has a clue in this language. It may belong to another class, so you might not see it here."`, 422 invalid building, room, clue text or coordinates, 503 database failure.
 Run `python -m pytest tests/backend/test_location_creation.py -v` with `TEST_DATABASE_URL` set.
 
 ### Teacher own clips API
@@ -405,7 +405,7 @@ Unsupported values, null fields, and extra fields return 422. A language with fe
 ready locations returns 409 without creating a game.
 Only French locations are seeded for the demo. Advanced/Expert audio needs the generator
 from #209 run first; serving difficulty-specific audio is covered by #208.
-The backend picks 5 random ready locations and saves them in order in `game_sessions` and `game_session_locations`. A location is ready when it has a clue in the selected language, a GPS target, and a clip for the selected difficulty, so a game never reaches a room it can't play. Without the generated Advanced and Expert clips, those difficulties return 409 locally.
+The backend picks 5 random ready locations and saves them in order in `game_sessions` and `game_session_locations`. A location is ready when it has a clue in the selected language, a GPS target, and a clip for the selected difficulty, so a game never reaches a room it can't play. A hunt game can also use its class's own locations; a dashboard game uses only the shared ones. Without the generated Advanced and Expert clips, those difficulties return 409 locally.
 Success returns 201 with `game_id`, `language_code`, `difficulty`, `current_position` (1), and `total_locations` (5); locations and clues are not returned.
 Fewer than 5 ready locations returns 409 `"Not enough locations for this language yet"` and saves nothing.
 Missing/invalid/expired sessions return 401, teachers and admins get 403, and database failures return 503. Deleting a student keeps their games with no student linked.

@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { approveTeacher, createClassForTeacher, deleteAdmin, getOtherAdmins, reassignClass, type AdminAccount } from '../api/admin'
+import {
+  approveTeacher, createAdmin, deleteAdmin, getAllClasses, getOtherAdmins, reassignClass, setArchived,
+  type AdminAccount, type AdminClass, type ArchiveKind, type NewAdmin,
+} from '../api/admin'
 import { logout } from '../api/logout'
 import { SessionEndedError } from '../api/sessionEnded'
+import AdminClassList from '../components/AdminClassList'
 import GuestRuns from '../components/GuestRuns'
 import { LANGUAGES } from '../utils/languages'
+
+const NEW_ADMIN_FIELDS = [
+  ['first_name', 'First name', 'text'], ['last_name', 'Last name', 'text'], ['username', 'Username', 'text'],
+  ['email', 'Email', 'email'], ['password', 'Password', 'password'],
+]
 
 export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -11,6 +20,9 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [notice, setNotice] = useState('')
   const [admins, setAdmins] = useState<AdminAccount[]>([])
   const [adminListStatus, setAdminListStatus] = useState('Loading admin accounts…')
+  const [classes, setClasses] = useState<AdminClass[] | null>(null)
+  const [classesError, setClassesError] = useState('')
+  const [selectedClassId, setSelectedClassId] = useState('')
   const inFlight = useRef(false)
   const active = useRef(true)
 
@@ -33,6 +45,19 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     return () => { current = false }
   }, [onLogout])
 
+  async function loadClasses() {
+    try {
+      const items = await getAllClasses()
+      if (active.current) { setClasses(items); setClassesError('') }
+    } catch (err) {
+      if (!active.current) return
+      if (err instanceof SessionEndedError) onLogout()
+      else setClassesError((err as Error).message)
+    }
+  }
+
+  useEffect(() => { void loadClasses() }, [])
+
   async function run(action: () => Promise<void>, success: string, form?: HTMLFormElement) {
     if (inFlight.current) return
     inFlight.current = true
@@ -42,7 +67,8 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     try {
       await action()
       if (!active.current) return
-      if (form) { form.reset(); setNotice(success) }
+      form?.reset()
+      if (success) setNotice(success)
       else onLogout()
     } catch (err) {
       if (!active.current) return
@@ -59,7 +85,8 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     const form = event.currentTarget
     const data = new FormData(form)
     const email = String(data.get('email'))
-    void run(() => reassign ? reassignClass(String(data.get('classId')), email) : approveTeacher(email),
+    // Reassigning changes a class's teacher, so the class list is reloaded.
+    void run(() => reassign ? reassignClass(String(data.get('classId')), email).then(() => void loadClasses()) : approveTeacher(email),
       reassign ? 'Class reassigned. Enrollments and progress are preserved.' : 'Teacher email approved for signup.', form)
   }
 
@@ -83,6 +110,26 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       setAdmins((accounts) => accounts.filter((account) => account.id !== admin.id))
       if (admins.length === 1) setAdminListStatus('There are no other admin accounts.')
     }, 'Admin account deleted.', form)
+  }
+
+  function submitNewAdmin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = Object.fromEntries(new FormData(form)) as unknown as NewAdmin
+    void run(async () => {
+      const admin = await createAdmin(data)
+      if (!active.current) return
+      setAdmins((accounts) => [...accounts, admin])
+      setAdminListStatus('')
+    }, 'Admin account created.', form)
+  }
+
+  function archive(kind: ArchiveKind, id: string, archived: boolean, label: string) {
+    const question = archived ? `Archive ${label}? You can un-archive it later.` : `Un-archive ${label}?`
+    if (!window.confirm(question)) return
+    // Reload even when it fails, so the list matches what the backend has.
+    void run(async () => { try { await setArchived(kind, id, archived) } finally { void loadClasses() } },
+      `${label} ${archived ? 'archived' : 'un-archived'}.`)
   }
 
   return (
@@ -117,12 +164,28 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
         <fieldset disabled={busy}>
           <legend>Reassign a class</legend>
           <p>The new teacher must have a registered, approved account. Enrollments and progress are kept.</p>
-          <p><label>Class ID <input name="classId" required placeholder="Class UUID" /></label></p>
+          <p><label>Class{' '}
+            <select name="classId" defaultValue="" required>
+              <option value="">Choose a class</option>
+              {classes?.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.class_code}) · {item.teacher.email}</option>)}
+            </select>
+          </label></p>
           <label>New teacher email <input name="email" type="email" required /></label>{' '}
           <button type="submit">Reassign class</button>
         </fieldset>
       </form>
+      <AdminClassList classes={classes} error={classesError} disabled={busy}
+        selectedId={selectedClassId} onSelect={setSelectedClassId} onArchive={archive} />
       <GuestRuns onSessionEnded={onLogout} />
+      <form onSubmit={submitNewAdmin}>
+        <fieldset disabled={busy}>
+          <legend>Add an admin account</legend>
+          {NEW_ADMIN_FIELDS.map(([name, label, type]) => <p key={name}>
+            <label>{label} <input name={name} type={type} required minLength={type === 'password' ? 8 : undefined} /></label>
+          </p>)}
+          <button type="submit">Add admin</button>
+        </fieldset>
+      </form>
       <form onSubmit={submitDeletion}>
         <fieldset disabled={busy || !admins.length}>
           <legend>Delete an admin account</legend>

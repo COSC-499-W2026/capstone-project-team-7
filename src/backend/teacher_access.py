@@ -39,7 +39,8 @@ def create_class(info: ClassCreate, user=Depends(require_teacher)):
 def list_classes(access=Depends(teacher_connection)):
     connection, teacher_id = access
     return connection.execute(
-        """SELECT id, name, language_code, class_code FROM classes
+        # archived_at is included so teachers can still find archived classes and open their reports.
+        """SELECT id, name, language_code, class_code, archived_at FROM classes
         WHERE teacher_id = %s ORDER BY name, id""", (teacher_id,),
     ).fetchall()
 

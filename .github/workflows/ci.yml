@@ -2,13 +2,48 @@ name: CI
 
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
   pull_request:
-    branches: [dev, main]
+    branches: [main]
+    # ready_for_review runs CI when a draft PR is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# If a newer run starts on the same PR, cancel the older one.
+# Runs on main are never cancelled, so every merged commit gets tested.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  backend:
+  # Decides whether the code jobs need to run. Skipping jobs (instead of the whole workflow)
+  # means their checks still report "Skipped", which counts as passing for required checks.
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Draft PRs and the weekly_logs branch (logs only, never code) don't run CI;
+    # backend and frontend are skipped with this job.
+    if: github.event.pull_request.draft != true && github.head_ref != 'weekly_logs'
+    outputs:
+      code: ${{ steps.check.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        # code=false only when every changed file is in docs/ or is Markdown.
+        # If the diff can't be worked out, run everything to be safe.
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          files=$(git diff --name-only "$base" HEAD || echo "unknown")
+          if echo "$files" | grep -qvE '^docs/|\.md$'; then code=true; else code=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    # Stop a stuck job early instead of burning minutes.
+    timeout-minutes: 15
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:17
@@ -46,9 +81,15 @@ jobs:
         with:
           name: backend-test-results
           path: test-results/
+          # Delete old reports after 5 days so storage doesn't fill up.
+          retention-days: 5
 
   frontend:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    # Stop a stuck job early instead of burning minutes.
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: src/frontend

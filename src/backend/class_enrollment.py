@@ -1,14 +1,13 @@
 """Enroll and remove students in a class owned by the signed-in teacher."""
 
-from typing import Annotated
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from database import get_connection
-from schemas import RequiredText
+from schemas import Username
 from teacher_access import database_unavailable, owned_class, require_teacher
 from utils.enrollment import enroll
 
@@ -17,18 +16,20 @@ router = APIRouter(prefix="/api/teacher/classes", tags=["teacher"])
 
 class EnrollmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    student_number: Annotated[RequiredText, Field(max_length=30)]
+    username: Username
 
 
-@router.post("/{class_id}/students", status_code=201, summary="Enroll a registered student by student number")
+@router.post("/{class_id}/students", status_code=201, summary="Enroll a registered student by username")
 def enroll_student(class_id: UUID, info: EnrollmentRequest, user=Depends(require_teacher)):
     try:
         with get_connection() as connection:
             if not owned_class(connection, class_id, user["id"]):
                 raise HTTPException(status_code=404, detail="Class not found")
+            # Usernames are unique ignoring case (users_username_unique is on lower(username)).
             student = connection.execute(
-                "SELECT user_id, student_number FROM students WHERE student_number = %s",
-                (info.student_number,),
+                """SELECT students.user_id, users.username FROM students
+                JOIN users ON users.id = students.user_id WHERE lower(users.username) = lower(%s)""",
+                (info.username,),
             ).fetchone()
             if not student:
                 raise HTTPException(status_code=404, detail="Student not found")
@@ -36,7 +37,7 @@ def enroll_student(class_id: UUID, info: EnrollmentRequest, user=Depends(require
                 raise HTTPException(status_code=409, detail="Student already enrolled")
     except (psycopg.Error, RuntimeError):
         raise database_unavailable() from None
-    return {"class_id": class_id, "student_id": student["user_id"], "student_number": student["student_number"]}
+    return {"class_id": class_id, "student_id": student["user_id"], "username": student["username"]}
 
 
 @router.delete("/{class_id}/students/{student_id}", status_code=204,
