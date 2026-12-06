@@ -77,6 +77,21 @@ def test_wrong_password_is_rejected_without_session(monkeypatch):
     assert "set-cookie" not in response.headers
 
 
+@pytest.mark.parametrize("password,status,detail", [
+    ("wrong-password", 401, "Invalid credentials"),
+    (PASSWORD, 403, auth.ARCHIVED),
+], ids=["wrong-password", "right-password"])
+def test_archived_account_cannot_log_in(monkeypatch, password, status, detail):
+    connection = FakeConnection({"id": uuid4(), "password": HASHED, "role": "student", "archived_at": "2026-01-01"})
+    monkeypatch.setattr(auth, "get_connection", connection)
+
+    response = login(password=password)
+
+    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert connection.sessions == []
+    assert "set-cookie" not in response.headers
+
+
 def test_unknown_email_gets_same_error_as_wrong_password(monkeypatch):
     connection = FakeConnection(None)
     monkeypatch.setattr(auth, "get_connection", connection)
