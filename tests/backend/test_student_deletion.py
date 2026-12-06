@@ -1,131 +1,84 @@
-import os
-from hashlib import sha256
 from uuid import uuid4
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
-import admin
 import auth
 import student_deletion
 from database import get_connection
+from test_student_enrollment import PASSWORD, client, enrollment_db, login
 
-app = FastAPI()
-app.include_router(admin.router)
-app.include_router(student_deletion.router)
-client = TestClient(app)
+URL = "/api/admin/students/{}/{}"
 
 
-class FakeConnection:
-    """Stands in for get_connection(); answers each fetchone() with the next queued row."""
-
-    def __init__(self, *rows):
-        self.rows = list(rows)
-        self.queries = []
-
-    def __call__(self):
-        return self
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        pass
-
-    def execute(self, query, params):
-        self.queries.append(query)
-        return self
-
-    def fetchone(self):
-        return self.rows.pop(0)
+def account(username):
+    with get_connection() as db:
+        return db.execute("SELECT id, archived_at, archived_by FROM users WHERE username = %s", (username,)).fetchone()
 
 
-def use_connection(monkeypatch, connection):
-    monkeypatch.setattr(auth, "get_connection", connection)
-    monkeypatch.setattr(student_deletion, "get_connection", connection)
+def change(client, user_id, action):
+    login(client, "admin")
+    return client.post(URL.format(user_id, action))
 
 
-def delete_student(student_id=None, token="admin-token"):
-    client.cookies.set("session", token)
-    return client.delete(f"/api/admin/students/{student_id or uuid4()}")
+def student_login(client):
+    return client.post("/api/auth/login", json={"email": "student@example.com", "password": PASSWORD})
 
 
-def test_admin_deletes_student(monkeypatch):
-    # Rows: admin session, deleted student.
-    connection = FakeConnection({"role": "admin"}, {"id": uuid4()})
-    use_connection(monkeypatch, connection)
+def test_archived_student_keeps_their_game_and_can_return(enrollment_db, client):
+    student = account("student")["id"]
+    with get_connection() as db:
+        db.execute("INSERT INTO class_enrollments (class_id, student_id) VALUES (%s, %s)", (enrollment_db, student))
+        game = db.execute("""INSERT INTO game_sessions (student_id, language_code, difficulty, points, finished_at)
+            VALUES (%s, 'fr', 'basic', 100, now()) RETURNING id""", (student,)).fetchone()["id"]
+    login(client)
 
-    assert delete_student().status_code == 204
-    assert "role = 'student'" in connection.queries[-1]
+    assert change(client, student, "archive").status_code == 204
+    assert account("student")["archived_by"] == account("admin")["id"]
+    with get_connection() as db:
+        assert db.execute("SELECT count(*) AS n FROM sessions WHERE user_id = %s", (student,)).fetchone()["n"] == 0
+        assert db.execute("SELECT points FROM game_sessions WHERE id = %s", (game,)).fetchone()["points"] == 100
+        assert db.execute("SELECT status FROM class_enrollments WHERE student_id = %s",
+                          (student,)).fetchone()["status"] == "enrolled"
+    response = student_login(client)
+    assert (response.status_code, response.json()) == (403, {"detail": auth.ARCHIVED})
 
-
-def test_unknown_student_returns_404(monkeypatch):
-    use_connection(monkeypatch, FakeConnection({"role": "admin"}, None))
-
-    response = delete_student()
-
-    assert response.status_code == 404
-    assert response.json() == {"detail": "Student not found"}
-
-
-@pytest.mark.parametrize("session,status", [(None, 401), ({"role": "teacher"}, 403), ({"role": "student"}, 403)])
-def test_only_logged_in_admins_can_delete(monkeypatch, session, status):
-    connection = FakeConnection(session)
-    use_connection(monkeypatch, connection)
-
-    assert delete_student().status_code == status
-    assert not any(query.startswith("DELETE") for query in connection.queries)
+    assert change(client, student, "unarchive").status_code == 204
+    assert {key: account("student")[key] for key in ("archived_at", "archived_by")} == {
+        "archived_at": None, "archived_by": None}
+    assert student_login(client).status_code == 200
 
 
-def test_database_failure_returns_503(monkeypatch):
+def test_archiving_twice_or_unarchiving_an_active_student_conflicts(enrollment_db, client):
+    student = account("student")["id"]
+    response = change(client, student, "unarchive")
+    assert (response.status_code, response.json()) == (409, {"detail": "Student is not archived"})
+    assert change(client, student, "archive").status_code == 204
+    response = change(client, student, "archive")
+    assert (response.status_code, response.json()) == (409, {"detail": "Student is already archived"})
+
+
+@pytest.mark.parametrize("action", ["archive", "unarchive"])
+@pytest.mark.parametrize("username", ["teacher", "admin", None])
+def test_only_student_accounts_are_found(enrollment_db, client, action, username):
+    user_id = account(username)["id"] if username else uuid4()
+    response = change(client, user_id, action)
+    assert (response.status_code, response.json()) == (404, {"detail": "Student not found"})
+    assert username is None or account(username)["archived_at"] is None
+
+
+@pytest.mark.parametrize("action", ["archive", "unarchive"])
+@pytest.mark.parametrize("role,status", [(None, 401), ("student", 403), ("teacher", 403)])
+def test_requires_admin(enrollment_db, client, action, role, status):
+    if role:
+        login(client, role)
+    assert client.post(URL.format(account("student")["id"], action)).status_code == status
+    assert account("student")["archived_at"] is None
+
+
+def test_database_failure_returns_503(enrollment_db, client, monkeypatch):
     def unavailable():
         raise RuntimeError("DATABASE_URL is missing")
 
-    monkeypatch.setattr(auth, "get_connection", FakeConnection({"role": "admin"}))
+    login(client, "admin")
     monkeypatch.setattr(student_deletion, "get_connection", unavailable)
-
-    assert delete_student().status_code == 503
-
-
-@pytest.mark.skipif(not os.getenv("DATABASE_URL"), reason="DATABASE_URL is not configured")
-def test_delete_student_against_database():
-    def user(role):
-        return connection.execute('''
-            INSERT INTO users (email, username, password, first_name, last_name, role)
-            VALUES (%s, %s, 'test-only-encoded-hash', 'Test', 'User', %s) RETURNING id
-        ''', (uuid4().hex + "@example.com", uuid4().hex, role)).fetchone()["id"]
-
-    with get_connection() as connection:
-        admin_id, teacher_id, student_id = user("admin"), user("teacher"), user("student")
-        connection.execute("INSERT INTO teachers (user_id) VALUES (%s)", (teacher_id,))
-        connection.execute("INSERT INTO students (user_id, student_number) VALUES (%s, %s)", (student_id, uuid4().hex[:20]))
-        class_id = connection.execute(
-            "INSERT INTO classes (teacher_id, name, language_code) VALUES (%s, 'French 101', 'fr') RETURNING id",
-            (teacher_id,),
-        ).fetchone()["id"]
-        connection.execute("INSERT INTO class_enrollments (class_id, student_id) VALUES (%s, %s)", (class_id, student_id))
-        token = uuid4().hex
-        connection.execute(
-            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (%s, %s, now() + interval '1 hour')",
-            (sha256(token.encode()).hexdigest(), admin_id),
-        )
-
-    def exists(user_id):
-        with get_connection() as connection:
-            return connection.execute("SELECT id FROM users WHERE id = %s", (user_id,)).fetchone() is not None
-
-    try:
-        # A teacher's id is rejected, so this route cannot delete other account types.
-        assert delete_student(teacher_id, token).status_code == 404
-        assert exists(teacher_id)
-        assert delete_student(student_id, token).status_code == 204
-        assert not exists(student_id)
-        with get_connection() as connection:
-            assert connection.execute(
-                "SELECT 1 FROM class_enrollments WHERE student_id = %s", (student_id,)
-            ).fetchone() is None
-            assert connection.execute("SELECT id FROM classes WHERE id = %s", (class_id,)).fetchone() is not None
-    finally:
-        with get_connection() as connection:
-            connection.execute("DELETE FROM users WHERE id = ANY(%s)", ([admin_id, teacher_id, student_id],))
+    assert client.post(URL.format(uuid4(), "archive")).status_code == 503

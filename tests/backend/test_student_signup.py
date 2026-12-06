@@ -25,14 +25,14 @@ def test_signup_commits_validated_account_and_returns_safe_response(accounts, si
            JOIN students s ON s.user_id = u.id WHERE u.id = %s""", (user_id,)
     ).fetchone()
     assert saved["email"] == "ada@example.com" and saved["first_name"] == "Ada"
-    assert saved["student_number"] == signup["student_number"]
+    assert saved["student_number"] is None
     assert saved["role"] == "student" and verify_password(signup["password"], saved["password"])
 
 
-@pytest.mark.parametrize("field", ["email", "username", "student_number"])
+@pytest.mark.parametrize("field", ["email", "username"])
 def test_duplicate_details_return_conflict_without_partial_account(accounts, signup, field):
     assert client.post(URL, json=signup).status_code == 201
-    second = {**signup, "email": "new@example.com", "username": "new", "student_number": "87654321"}
+    second = {**signup, "email": "new@example.com", "username": "new"}
     second[field] = signup[field].upper()
     response = client.post(URL, json=second)
     assert response.status_code == 409
@@ -42,7 +42,7 @@ def test_duplicate_details_return_conflict_without_partial_account(accounts, sig
 
 
 @pytest.mark.parametrize("field", [
-    "email", "password", "first_name", "last_name", "student_number", "username",
+    "email", "password", "first_name", "last_name", "username",
 ])
 def test_missing_field_is_rejected_before_service(monkeypatch, signup, field):
     signup.pop(field)
@@ -51,7 +51,7 @@ def test_missing_field_is_rejected_before_service(monkeypatch, signup, field):
 
 @pytest.mark.parametrize("changes", [
     {"email": "invalid"}, {"password": "short"}, {"password": "é" * 37},
-    {"first_name": " "}, {"username": "u" * 51}, {"student_number": "1" * 31},
+    {"first_name": " "}, {"username": "u" * 51},
     {"role": "admin"},
 ])
 def test_invalid_input_is_rejected_before_service(monkeypatch, signup, changes):
@@ -81,3 +81,11 @@ def test_openapi_documents_request_and_responses():
     operation = client.get("/openapi.json").json()["paths"][URL]["post"]
     assert {"201", "409", "422", "503"} <= operation["responses"].keys()
     assert operation["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith("StudentSignupRequest")
+
+
+def test_student_number_sent_anyway_is_not_saved(accounts, signup):
+    response = client.post(URL, json={**signup, "student_number": "00123456"})
+    assert response.status_code == 201
+    saved = accounts.execute("SELECT student_number FROM students WHERE user_id = %s",
+                             (response.json()["id"],)).fetchone()
+    assert saved == {"student_number": None}
