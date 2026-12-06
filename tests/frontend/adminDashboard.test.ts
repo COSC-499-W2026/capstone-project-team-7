@@ -8,12 +8,17 @@ import { SessionEndedError } from '../../src/frontend/src/api/sessionEnded'
 import AdminClassList from '../../src/frontend/src/components/AdminClassList'
 import AdminDashboard from '../../src/frontend/src/pages/AdminDashboard'
 
-const operations = [() => approveTeacher(' Teacher@Example.com '), () => reassignClass(' c1 ', ' Teacher@Example.com ')]
+const operations = [
+  () => approveTeacher(' Teacher@Example.com '),
+  () => reassignClass(' c1 ', ' Teacher@Example.com '),
+  () => createClassForTeacher(' French 101 ', 'fr', ' Teacher@Example.com '),
+]
 afterEach(() => vi.unstubAllGlobals())
 
 test.each([
   { index: 0, path: '/approved-teachers', method: 'POST', body: { email: 'teacher@example.com' }, status: 201 },
   { index: 1, path: '/classes/c1/teacher', method: 'PATCH', body: { teacher_email: 'teacher@example.com' }, status: 200 },
+  { index: 2, path: '/classes', method: 'POST', body: { name: 'French 101', language_code: 'fr', teacher_email: 'teacher@example.com' }, status: 201 },
 ])('admin operation $index sends normalized input', async ({ index, path, method, body, status }) => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, status })
   vi.stubGlobal('fetch', fetchMock)

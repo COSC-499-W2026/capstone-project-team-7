@@ -28,6 +28,12 @@ export function reassignClass(classId: string, email: string) {
   })
 }
 
+export function createClassForTeacher(name: string, languageCode: string, email: string) {
+  return adminRequest('/classes', 'POST', {
+    name: name.trim(), language_code: languageCode, teacher_email: email.trim().toLowerCase(),
+  }, 'Enter a class name, supported language, and valid teacher email')
+}
+
 export interface AdminStudent {
   id: string
   first_name: string

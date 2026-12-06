@@ -174,6 +174,11 @@ For manual testing, run `python src/backend/migrate.py`, allowlist an email, and
 
 ### Admin class enrollment API
 
+On the admin dashboard, enter a class name, language, and the email of a registered, approved teacher to create a class for them.
+`POST /api/admin/classes` accepts `{"name": "French 101", "language_code": "fr", "teacher_email": "teacher@example.com"}`
+and returns 201 with `id`, `name`, `language_code`, and the generated `class_code`. The class appears on the assigned teacher's dashboard.
+Errors include 400 for an unavailable teacher, 401 without a session, 403 for non-admins, 422 for invalid input or an unknown language, and 503 if the database is unavailable.
+
 A logged-in administrator can enroll a registered student in any class with `POST /api/admin/classes/{uuid}/students` and `{"student_number": "..."}`.
 Success returns 201 with `class_id`, `student_id`, and `student_number`. Errors: 401 no session, 403 non-admins, 404 `"Class not found"`, 404 `"Student not found"`,
 409 `"Student already enrolled"`, 422 blank or over-long student number or invalid UUID, 503 database failure.
