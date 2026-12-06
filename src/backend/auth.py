@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from database import get_connection
+from utils import login_limit
 from utils.passwords import MAX_PASSWORD_BYTES, verify_password
 
 router = APIRouter(prefix="/api/auth")
@@ -48,10 +49,19 @@ class GuestSessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-@router.post("/login")
+@router.post("/login", summary="Log in; after 5 failed logins for an email, 429 for 15 minutes")
 def login(credentials: LoginRequest, response: Response):
+    key = login_limit.email_key(credentials.email)
+    failed = False
     try:
         with get_connection() as connection:
+            wait = login_limit.seconds_until_allowed(connection, key)
+            if wait:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many failed logins. Please try again in 15 minutes.",
+                    headers={"Retry-After": str(wait)},
+                )
             user = connection.execute(
                 """SELECT id, password, role, archived_at, teacher_email_verification_required
                 FROM users WHERE lower(email) = lower(%s) FOR SHARE""",
@@ -63,23 +73,27 @@ def login(credentials: LoginRequest, response: Response):
                 or len(credentials.password.encode("utf-8")) > MAX_PASSWORD_BYTES
                 or not verify_password(credentials.password, user["password"])
             ):
-                raise HTTPException(status_code=401, detail="Invalid credentials")
-            # Only reached with the right password, so it doesn't reveal which emails have accounts.
-            if user.get("archived_at") is not None:
-                raise HTTPException(status_code=403, detail=ARCHIVED)
-            if user.get("teacher_email_verification_required"):
-                raise HTTPException(status_code=403, detail="Verify your teacher email before logging in.")
-            # Checked before the session is created so an unusable account gets no cookie.
-            redirect_to = dashboard_for(user["role"])
-            token = secrets.token_urlsafe(32)
-            connection.execute(
-                "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (%s, %s, now() + %s)",
-                (hash_token(token), user["id"], SESSION_LIFETIME),
-            )
+                # Raised after the block: raising inside it would roll the count back.
+                login_limit.record_failure(connection, key)
+                failed = True
+            else:
+                # Only reached with the right password, so it doesn't reveal which emails have accounts.
+                if user.get("archived_at") is not None:
+                    raise HTTPException(status_code=403, detail=ARCHIVED)
+                login_limit.clear_failures(connection, key)
+                # Checked before the session is created so an unusable account gets no cookie.
+                redirect_to = dashboard_for(user["role"])
+                token = secrets.token_urlsafe(32)
+                connection.execute(
+                    "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (%s, %s, now() + %s)",
+                    (hash_token(token), user["id"], SESSION_LIFETIME),
+                )
     except (psycopg.Error, RuntimeError):
         logging.getLogger(__name__).warning("Login failed: database unavailable")
         raise HTTPException(status_code=503, detail="Database unavailable") from None
 
+    if failed:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
     set_session_cookie(response, token, SESSION_LIFETIME)
     return {"role": user["role"], "redirect_to": redirect_to}
 
