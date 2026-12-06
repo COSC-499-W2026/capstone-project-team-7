@@ -1,5 +1,6 @@
 import { apiRequest, type RequestErrors } from './request'
 import { SessionEndedError } from './sessionEnded'
+import { apiRequest } from './request'
 
 // 404 and 409 show the backend's own message, e.g. "Un-archive or reassign the teacher first".
 const ADMIN_ERRORS: RequestErrors = {
@@ -20,6 +21,26 @@ async function adminRequest(path: string, method: string, body?: object): Promis
 
 export function approveTeacher(email: string) {
   return adminRequest('/approved-teachers', 'POST', { email: email.trim().toLowerCase() })
+}
+
+export async function getApprovedTeachers(): Promise<{ email: string }[]> {
+  const res = await apiRequest('/api/admin/approved-teachers', undefined, {
+    fallback: 'Could not load approved teacher emails, please try again',
+    statuses: { 403: 'Admin access required' },
+  })
+  return res.json()
+}
+
+export async function removeApprovedTeacher(email: string): Promise<void> {
+  const query = new URLSearchParams({ email: email.trim().toLowerCase() })
+  await apiRequest(`/api/admin/approved-teachers?${query}`, { method: 'DELETE' }, {
+    fallback: 'Could not remove teacher approval, please try again',
+    statuses: {
+      403: 'Admin access required',
+      404: 'Teacher email is no longer on the approval list',
+      422: 'Choose a valid teacher email',
+    },
+  })
 }
 
 export function reassignClass(classId: string, email: string) {

@@ -36,6 +36,8 @@ test.each([
 test('expired sessions return to login', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }))
   for (const operation of operations) await expect(operation()).rejects.toThrow(SessionEndedError)
+  await expect(getApprovedTeachers()).rejects.toThrow(SessionEndedError)
+  await expect(removeApprovedTeacher('teacher@example.com')).rejects.toThrow(SessionEndedError)
 })
 
 test('network failures allow retry', async () => {
@@ -52,6 +54,29 @@ test('dashboard contains labelled required fields, separate forms and logout', (
   expect(html.match(/type="email" required/g)).toHaveLength(3)
   for (const text of ['Admin dashboard', 'Approve email', 'Reassign class', 'Choose a class', 'Add an admin account', 'Delete an admin account', 'Log out', 'Enrollments and progress are kept.', 'All classes', 'Loading classes...']) expect(html).toContain(text)
   expect(html).not.toContain('role="alert"')
+  expect(html).toContain('Approved teacher emails')
+  expect(html).toContain('Loading approved teacher emails')
+})
+
+test('loads approved teacher emails and removes the selected email', async () => {
+  const approvals = [{ email: 'teacher+test@example.com' }]
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => approvals })
+    .mockResolvedValueOnce({ ok: true, status: 204 })
+  vi.stubGlobal('fetch', fetchMock)
+  await expect(getApprovedTeachers()).resolves.toEqual(approvals)
+  await expect(removeApprovedTeacher(' Teacher+Test@EXAMPLE.com ')).resolves.toBeUndefined()
+  expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/admin/approved-teachers', undefined)
+  expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/admin/approved-teachers?email=teacher%2Btest%40example.com', { method: 'DELETE' })
+})
+
+test('reports list failures and stale approvals', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: false, status: 503 })
+    .mockResolvedValueOnce({ ok: false, status: 404 })
+  vi.stubGlobal('fetch', fetchMock)
+  await expect(getApprovedTeachers()).rejects.toThrow('Could not load approved teacher emails')
+  await expect(removeApprovedTeacher('teacher@example.com')).rejects.toThrow('no longer on the approval list')
 })
 
 

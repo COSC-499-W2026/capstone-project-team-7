@@ -17,6 +17,9 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [approvedTeachers, setApprovedTeachers] = useState<{ email: string }[] | null>(null)
+  const [approvalsError, setApprovalsError] = useState('')
+  const [approvalsRevision, setApprovalsRevision] = useState(0)
   const [admins, setAdmins] = useState<AdminAccount[]>([])
   const [adminListStatus, setAdminListStatus] = useState('Loading admin accounts…')
   const [classes, setClasses] = useState<AdminClass[] | null>(null)
@@ -43,6 +46,25 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     })
     return () => { current = false }
   }, [onLogout])
+
+  useEffect(() => {
+    let current = true
+    getApprovedTeachers().then((teachers) => {
+      if (current) setApprovedTeachers(teachers)
+    }).catch((err) => {
+      if (!current) return
+      if (err instanceof SessionEndedError) onLogout()
+      else setApprovalsError((err as Error).message)
+    })
+    return () => { current = false }
+  }, [approvalsRevision, onLogout])
+
+  function refreshApprovals() {
+    if (!active.current) return
+    setApprovedTeachers(null)
+    setApprovalsError('')
+    setApprovalsRevision((revision) => revision + 1)
+  }
 
   async function loadClasses() {
     try {
@@ -87,6 +109,14 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     // Reassigning changes a class's teacher, so the class list is reloaded.
     void run(() => reassign ? reassignClass(String(data.get('classId')), email).then(() => void loadClasses()) : approveTeacher(email),
       reassign ? 'Class reassigned. Enrollments and progress are preserved.' : 'Teacher email approved for signup.', form)
+  }
+
+  function submitApprovalRemoval(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const email = new FormData(form).get('approvedEmail')
+    if (typeof email !== 'string' || !email) return
+    void run(() => removeApprovedTeacher(email).finally(refreshApprovals), 'Teacher email removed from the approval list.', form)
   }
 
   function submitDeletion(event: FormEvent<HTMLFormElement>) {
@@ -135,6 +165,24 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           <p>Approve an email before the teacher creates their account.</p>
           <label>Teacher email <input name="email" type="email" required /></label>{' '}
           <button type="submit">Approve email</button>
+        </fieldset>
+      </form>
+      <form onSubmit={submitApprovalRemoval}>
+        <fieldset disabled={busy}>
+          <legend>Approved teacher emails</legend>
+          {approvalsError ? <p role="alert">{approvalsError}{' '}
+            <button type="button" onClick={refreshApprovals}>Retry</button>
+          </p> : approvedTeachers === null ? <p role="status">Loading approved teacher emails…</p>
+            : approvedTeachers.length === 0 ? <p>No approved teacher emails.</p>
+              : <>
+                <label>Approved email{' '}
+                  <select name="approvedEmail" defaultValue="" required>
+                    <option value="">Choose an email</option>
+                    {approvedTeachers.map(({ email }) => <option key={email} value={email}>{email}</option>)}
+                  </select>
+                </label>{' '}
+                <button type="submit">Remove approval</button>
+              </>}
         </fieldset>
       </form>
       <form onSubmit={(event) => submit(event, true)}>
