@@ -50,7 +50,7 @@ def use_connection(monkeypatch, connection):
 
 def enroll(info=None, class_id=None, token="admin-token"):
     client.cookies.set("session", token)
-    return client.post(f"/api/admin/classes/{class_id or uuid4()}/students", json=info or {"student_number": "12345678"})
+    return client.post(f"/api/admin/classes/{class_id or uuid4()}/students", json=info or {"username": "ada"})
 
 
 def enrolled(connection):
@@ -61,13 +61,13 @@ def test_admin_enrolls_student_in_any_class(monkeypatch):
     class_id, student_id = uuid4(), uuid4()
     # Rows: admin session, class, student, new enrollment.
     connection = FakeConnection({"role": "admin"}, {"id": class_id},
-                                {"user_id": student_id, "student_number": "12345678"}, {"class_id": class_id})
+                                {"user_id": student_id, "username": "ada"}, {"class_id": class_id})
     use_connection(monkeypatch, connection)
 
-    response = enroll({"student_number": " 12345678 "}, class_id)
+    response = enroll({"username": " Ada "}, class_id)
 
     assert response.status_code == 201
-    assert response.json() == {"class_id": str(class_id), "student_id": str(student_id), "student_number": "12345678"}
+    assert response.json() == {"class_id": str(class_id), "student_id": str(student_id), "username": "ada"}
     assert enrolled(connection)
 
 
@@ -94,7 +94,7 @@ def test_unknown_student_returns_404(monkeypatch):
 
 
 def test_already_enrolled_returns_409(monkeypatch):
-    student = {"user_id": uuid4(), "student_number": "12345678"}
+    student = {"user_id": uuid4(), "username": "ada"}
     # The insert returns no row when the student is already enrolled.
     connection = FakeConnection({"role": "admin"}, {"id": uuid4()}, student, None)
     use_connection(monkeypatch, connection)
@@ -106,11 +106,12 @@ def test_already_enrolled_returns_409(monkeypatch):
 
 
 @pytest.mark.parametrize("info", [
-    {"student_number": " "},
-    {"student_number": "1" * 31},
-    {"student_number": "12345678", "role": "admin"},
+    {"username": " "},
+    {"username": "u" * 51},
+    {"username": "ada", "role": "admin"},
+    {"student_number": "12345678"},
     {},
-], ids=["blank", "too-long", "extra-field", "missing"])
+], ids=["blank", "too-long", "extra-field", "old-student-number", "missing"])
 def test_invalid_details_return_422(monkeypatch, info):
     connection = FakeConnection({"role": "admin"})
     use_connection(monkeypatch, connection)
@@ -153,11 +154,11 @@ def test_admin_enrolls_student_in_another_teachers_class():
             VALUES (%s, %s, 'test-only-encoded-hash', 'Test', 'User', %s) RETURNING id
         ''', (uuid4().hex + "@example.com", uuid4().hex, role)).fetchone()["id"]
 
-    student_number = uuid4().hex[:20]
     with get_connection() as connection:
         admin_id, teacher_id, student_id = user("admin"), user("teacher"), user("student")
         connection.execute("INSERT INTO teachers (user_id) VALUES (%s)", (teacher_id,))
-        connection.execute("INSERT INTO students (user_id, student_number) VALUES (%s, %s)", (student_id, student_number))
+        connection.execute("INSERT INTO students (user_id) VALUES (%s)", (student_id,))
+        username = connection.execute("SELECT username FROM users WHERE id = %s", (student_id,)).fetchone()["username"]
         class_id = connection.execute(
             "INSERT INTO classes (teacher_id, name, language_code) VALUES (%s, 'French 101', 'fr') RETURNING id",
             (teacher_id,),
@@ -169,8 +170,8 @@ def test_admin_enrolls_student_in_another_teachers_class():
         )
 
     try:
-        assert enroll({"student_number": student_number}, class_id, token).status_code == 201
-        assert enroll({"student_number": student_number}, class_id, token).status_code == 409
+        assert enroll({"username": username.upper()}, class_id, token).status_code == 201
+        assert enroll({"username": username}, class_id, token).status_code == 409
         with get_connection() as connection:
             assert connection.execute(
                 "SELECT student_id FROM class_enrollments WHERE class_id = %s", (class_id,)
