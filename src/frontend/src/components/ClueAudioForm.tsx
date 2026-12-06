@@ -97,7 +97,7 @@ export default function ClueAudioForm({ classId, disabled, onSessionEnded }: Pro
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); setMessage('') }} /></p>
         <button type="submit" disabled={locked || !file}>{busy ? 'Uploading...' : selected?.audio[difficulty] ? 'Replace audio' : 'Upload audio'}</button>
       </form>
-      <p>Clips are shared, so replacing one changes it for every class that uses this location.</p>
+      <p>Clips for shared locations are shared, so replacing one changes it for every class that uses the location. Clips for locations you added are only for this class.</p>
       <AddLocationForm classId={classId} disabled={disabled} onAdded={handleAdded} onSessionEnded={onSessionEnded} />
     </section>
   )

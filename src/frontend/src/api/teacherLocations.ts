@@ -1,4 +1,4 @@
-// Lists a class's locations, adds one for the class, and uploads clue audio for them. Clips are shared by every class using a location.
+// Lists a class's locations, adds one for the class, and uploads clue audio for them. Clips for shared locations are shared by every class using them.
 
 import { classResponse } from './teacher'
 import type { Difficulty } from '../utils/difficulties'

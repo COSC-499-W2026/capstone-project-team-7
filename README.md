@@ -252,7 +252,7 @@ Teachers can add registered students by student number or confirm removal of the
 enrollment; student accounts are kept. Removed students are listed under "Removed students" with
 the date they were removed, and can be added back. A reload button appears only when loading the roster fails.
 The Clue audio section lists the class's locations with whether each has audio, and uploads an MP3 for the chosen
-location. A location that already has audio shows "Replace audio", because clips are shared by every class using it for now.
+location. A location that already has audio shows "Replace audio", because clips for shared locations are shared by every class using them. Clips for a location a teacher added are only for that class.
 Language labels use the shared `languageName` helper to format language codes from the class API.
 
 Dashboard screenshots (sample data): [assigned classes](docs/screenshots/teacher-dashboard.png)
