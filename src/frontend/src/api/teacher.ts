@@ -35,7 +35,7 @@ export interface RosterStudent {
   student_id: string
   first_name: string
   last_name: string
-  student_number: string
+  username: string
   status: 'enrolled' | 'unenrolled'
   unenrolled_at: string | null
 }
@@ -45,7 +45,7 @@ async function rosterResponse(classId: string, options?: RequestInit, studentId?
   const res = await classResponse(options, path)
   if (res.status === 404) throw new Error('Class or student not found')
   if (res.status === 409) throw new Error('Student already enrolled')
-  if (res.status === 422) throw new Error('Check the student number and try again')
+  if (res.status === 422) throw new Error('Check the username and try again')
   if (!res.ok) throw new Error('Could not load or update the roster, please try again')
   return res
 }
@@ -54,10 +54,10 @@ export async function getClassRoster(classId: string): Promise<RosterStudent[]> 
   return (await rosterResponse(classId)).json() as Promise<RosterStudent[]>
 }
 
-export async function addStudent(classId: string, studentNumber: string): Promise<void> {
+export async function addStudent(classId: string, username: string): Promise<void> {
   await rosterResponse(classId, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ student_number: studentNumber.trim() }),
+    body: JSON.stringify({ username: username.trim() }),
   })
 }
 

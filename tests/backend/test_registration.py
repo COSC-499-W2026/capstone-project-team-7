@@ -40,7 +40,7 @@ def accounts(monkeypatch):
 @pytest.fixture
 def signup():
     return dict(email="Ada@example.com", password=" password123 ", first_name="Ada",
-                last_name="Lovelace", student_number="00123456", username="Ada")
+                last_name="Lovelace", username="Ada")
 
 
 def test_student_and_profile_are_committed_with_hashed_password(accounts, signup):
@@ -57,18 +57,18 @@ def test_student_and_profile_are_committed_with_hashed_password(accounts, signup
     assert result["first_name"] == signup["first_name"]
     assert result["last_name"] == signup["last_name"]
     assert result["username"] == signup["username"]
-    assert result["student_number"] == "00123456"
+    assert "student_number" not in result and saved["student_number"] is None
     assert saved["password"] != signup["password"]
     assert verify_password(signup["password"], saved["password"])
     assert "password" not in result
 
 
 @pytest.mark.parametrize("field, duplicate", [
-    ("email", "ADA@EXAMPLE.COM"), ("username", "ada"), ("student_number", "00123456"),
+    ("email", "ADA@EXAMPLE.COM"), ("username", "ada"),
 ])
 def test_duplicates_are_rejected_without_partial_account(accounts, signup, field, duplicate):
     original = registration.create_student(**signup)
-    second = {**signup, "email": "new@example.com", "username": "new", "student_number": "87654321"}
+    second = {**signup, "email": "new@example.com", "username": "new"}
     second[field] = duplicate
     with pytest.raises(registration.DuplicateStudentAccount) as error:
         registration.create_student(**second)
@@ -108,7 +108,7 @@ def test_signup_schema_integrates_with_service(accounts, signup, password):
     saved = accounts.execute("SELECT password FROM users WHERE id = %s", (result["id"],)).fetchone()
     assert verify_password(password, saved["password"])
     duplicate = schemas.StudentSignupRequest(**{
-        **signup, "email": "ada@example.com", "username": "another", "student_number": "87654321",
+        **signup, "email": "ada@example.com", "username": "another",
     })
     with pytest.raises(registration.DuplicateStudentAccount) as error:
         registration.create_student(**duplicate.model_dump())
