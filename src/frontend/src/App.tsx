@@ -92,9 +92,10 @@ export default function App() {
   if (!role && creatingAccount) {
     return (
       <CreateAccountPage
-        onCreated={(login) => {
+        onCreated={(login, accountType) => {
           setCreatingAccount(false)
           if (login) setRole(login.role)
+          else if (accountType === 'teacher') setLoginNotice('Check your email for a verification link before logging in.')
           else setLoginNotice('Account created! Please log in.')
         }}
         onBack={() => setCreatingAccount(false)}
