@@ -1,4 +1,4 @@
-"""Class report for the signed-in teacher: per-student rows, hardest levels, and a CSV download."""
+"""Class report queries, CSV export, and teacher routes."""
 
 import csv
 import io
@@ -142,6 +142,23 @@ def report_csv(students, levels):
     return out.getvalue()
 
 
+def build_class_report(connection, class_id, language):
+    return {
+        "students": student_report_rows(connection, class_id, language),
+        "hardest_levels": hardest_levels(connection, class_id, language),
+    }
+
+
+def class_report_csv_response(connection, class_id, classroom):
+    report = build_class_report(connection, class_id, classroom["language_code"])
+    text = report_csv(report["students"], report["hardest_levels"])
+    # Only letters, digits, _ and single dashes so the class name can't break the download header.
+    name = re.sub(r"[^A-Za-z0-9_]+", "-", classroom["name"]).strip("-") or "class"
+    today = connection.execute("SELECT (now() AT TIME ZONE %s)::date AS today", (SCHOOL_TIME_ZONE,)).fetchone()["today"]
+    filename = f"{name}-report-{today.isoformat()}.csv"
+    return Response(text, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
 def owned_classroom(connection, class_id, teacher_id):
     classroom = owned_class(connection, class_id, teacher_id)
     if not classroom:
@@ -153,19 +170,11 @@ def owned_classroom(connection, class_id, teacher_id):
 def class_report(class_id: UUID, access=Depends(teacher_connection)):
     connection, teacher_id = access
     language = owned_classroom(connection, class_id, teacher_id)["language_code"]
-    return {"students": student_report_rows(connection, class_id, language),
-            "hardest_levels": hardest_levels(connection, class_id, language)}
+    return build_class_report(connection, class_id, language)
 
 
 @router.get("/{class_id}/report.csv", summary="Download the progress report for a class you teach as CSV")
 def class_report_csv(class_id: UUID, access=Depends(teacher_connection)):
     connection, teacher_id = access
     classroom = owned_classroom(connection, class_id, teacher_id)
-    language = classroom["language_code"]
-    text = report_csv(student_report_rows(connection, class_id, language),
-                      hardest_levels(connection, class_id, language))
-    # Only letters, digits, _ and single dashes so the class name can't break the download header.
-    name = re.sub(r"[^A-Za-z0-9_]+", "-", classroom["name"]).strip("-") or "class"
-    today = connection.execute("SELECT (now() AT TIME ZONE %s)::date AS today", (SCHOOL_TIME_ZONE,)).fetchone()["today"]
-    filename = f"{name}-report-{today.isoformat()}.csv"
-    return Response(text, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+    return class_report_csv_response(connection, class_id, classroom)
