@@ -197,6 +197,12 @@ Requests show success/errors, preserve input on failure for retry, and disable a
 Admins can also select another admin account and confirm its permanent deletion.
 Tests: `cd src/frontend && npm test && npm run build`.
 
+### Editing student and teacher accounts
+
+In the admin dashboard, choose an account under **Edit student or teacher accounts** to correct its first name, last name, or username. The editor includes accounts with no class and archived accounts. Saving keeps the account ID, sign-in email, and class memberships.
+
+`GET /api/admin/accounts` lists editable accounts with their ID, role, names, and username. `PATCH /api/admin/accounts/{account_id}` accepts any of `first_name`, `last_name`, and `username` and returns the updated account. Send at least one field. A username already in use, including a different capitalization, returns 409. Both routes require an admin session. The edit route returns 404 for unknown IDs and admin accounts.
+
 ### Admin accounts API
 
 A logged-in administrator can add another admin with `POST /api/admin/admins`, sending `email`, `username`, `password`, `first_name`, and `last_name`.
