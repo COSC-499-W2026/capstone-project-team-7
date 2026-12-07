@@ -80,6 +80,8 @@ def login(credentials: LoginRequest, response: Response):
                 # Only reached with the right password, so it doesn't reveal which emails have accounts.
                 if user.get("archived_at") is not None:
                     raise HTTPException(status_code=403, detail=ARCHIVED)
+                if user.get("teacher_email_verification_required"):
+                    raise HTTPException(status_code=403, detail="Verify your teacher email before logging in.")
                 login_limit.clear_failures(connection, key)
                 # Checked before the session is created so an unusable account gets no cookie.
                 redirect_to = dashboard_for(user["role"])
