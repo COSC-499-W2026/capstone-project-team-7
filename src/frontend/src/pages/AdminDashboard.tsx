@@ -129,6 +129,8 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       await createClassForTeacher(String(data.get('name')), String(data.get('languageCode')), String(data.get('email')))
       await loadClasses()
     }, 'Class created for the assigned teacher.', form)
+  }
+
   function submitApprovalRemoval(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
@@ -201,6 +203,8 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           </label></p>
           <label>Assigned teacher email <input name="email" type="email" required /></label>{' '}
           <button type="submit">Create class</button>
+        </fieldset>
+      </form>
       <form onSubmit={submitApprovalRemoval}>
         <fieldset disabled={busy}>
           <legend>Approved teacher emails</legend>
