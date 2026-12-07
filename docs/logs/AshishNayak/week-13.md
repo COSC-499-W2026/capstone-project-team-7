@@ -147,12 +147,11 @@ Backend: `migrations/027_login_failures.sql` (new), `utils/login_limit.py` (new)
 | #328 Admin roster of every class | Gamu | Only admins can see it and no sensitive data is leaked | Approved, merged |
 | #336 Demo: usernames instead of student numbers | Gamu | Frontend now matches the backend | Approved, merged |
 | #337 Demo: admin archiving, login and signup messages | Gamu | Errors reach admins; good use of helpers | Approved, merged |
-| #346 Admin creates a class | Dan | First pass found that archived teachers could get new classes and the class list did not refresh; both fixed. Approved | Approved, open |
-| #347 Admin lists and removes approved emails | Dan | Reused `require_admin` and locks well; no sensitive data leaked. Open: no confirmation, UI doesn't say existing accounts stay | Approved, open |
-| #351 Admin report API | Madiba | Minimal and well tested; auth and no data leaked | Approved, open |
-| #353 Admin view-report button | Madiba | Matches the API; edge cases tested | Approved, open |
-| #355 Admin edits student and teacher accounts | Madiba | Edge cases and data passed back checked | Approved, open |
-
+| #346 Admin creates a class | Dan | First pass found that archived teachers could get new classes and the class list did not refresh; both were fixed before I approved | Approved, merged |
+| #347 Admin lists and removes approved emails | Dan | Reused `require_admin` and locks well; no sensitive data leaked. Left as follow-ups: no confirmation before removing, and the UI doesn't say existing accounts stay | Approved, merged |
+| #351 Admin report API | Madiba | Minimal and well tested; auth checked and no data leaked | Approved, merged |
+| #353 Admin view-report button | Madiba | Matches the API; edge cases tested | Approved, merged |
+| #355 Admin edits student and teacher accounts | Madiba | Edge cases and data passed back checked | Approved, merged |
 
 Method: for each I read the diff and the tests and did not run the suite, because CI runs it.
 
