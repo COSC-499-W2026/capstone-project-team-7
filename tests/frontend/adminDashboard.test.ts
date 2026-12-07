@@ -95,7 +95,7 @@ function findButton(props: ListProps, label: string) {
   const walk = (node: ReactNode) => {
     if (Array.isArray(node)) return node.forEach(walk)
     if (!isValidElement<{ children?: ReactNode; 'aria-label'?: string }>(node)) return
-    if (node.type === 'button' && node.props['aria-label'] === label) found = node as typeof found
+    if (node.type === 'button' && (node.props['aria-label'] ?? node.props.children) === label) found = node as typeof found
     walk(node.props.children)
   }
   walk(AdminClassList(props))
@@ -127,7 +127,10 @@ test.each([
   await expect(setArchived('classes', 'c1', false)).rejects.toThrow(detail)
 })
 
-const LIST = { classes: CLASSES, error: '', disabled: false, selectedId: '', onSelect: vi.fn(), onArchive: vi.fn() }
+const LIST: ListProps = {
+  classes: CLASSES, error: '', disabled: false, selectedId: '',
+  onSelect: vi.fn(), onViewReport: vi.fn(), onArchive: vi.fn(),
+}
 const renderList = (changes: Partial<ListProps> = {}) => renderToStaticMarkup(createElement(AdminClassList, { ...LIST, ...changes }))
 
 test('the class dropdown lists every class and marks archived ones', () => {
@@ -178,6 +181,32 @@ test('archive and un-archive buttons pass the right kind, id and action', () => 
     ['classes', 'c1', true, 'French 101'], ['teachers', 't1', true, 'Tia Park'],
     ['students', 's2', false, 'Ben Ng'], ['classes', 'c2', false, 'Old Spanish'],
   ])
+})
+
+test.each(CLASSES)('View report opens the selected class ($name)', (classroom) => {
+  const onViewReport = vi.fn()
+  const onArchive = vi.fn()
+  const props = { ...LIST, selectedId: classroom.id, onViewReport, onArchive }
+
+  expect(renderList(props)).toContain('<button type="button">View report</button>')
+  findButton(props, 'View report').props.onClick()
+
+  expect(onViewReport).toHaveBeenCalledExactlyOnceWith(classroom)
+  expect(onArchive).not.toHaveBeenCalled()
+})
+
+test.each<Partial<ListProps>>([
+  { selectedId: '' },
+  { selectedId: 'missing-class' },
+  { selectedId: 'c1', classes: null },
+  { selectedId: 'c1', classes: [] },
+  { selectedId: 'c1', error: 'Could not load classes' },
+])('View report is unavailable without a visible selected class (%j)', (props) => {
+  expect(renderList(props)).not.toContain('View report')
+})
+
+test('View report is disabled while an admin action is saving', () => {
+  expect(renderList({ selectedId: 'c1', disabled: true })).toMatch(/<button[^>]*disabled=""[^>]*>View report<\/button>/)
 })
 
 test('the class list shows loading, empty and error states', () => {

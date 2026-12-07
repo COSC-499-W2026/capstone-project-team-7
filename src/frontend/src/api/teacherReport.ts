@@ -27,22 +27,26 @@ export interface ClassReport {
   hardest_levels: { most_skipped: Level[]; most_replayed: Level[]; most_attempts: Level[] }
 }
 
-const errors: RequestErrors = {
-  fallback: 'Could not load the report, please try again',
-  statuses: { 403: 'Teacher access required', 404: 'Class not found' },
+export type ReportRole = 'teacher' | 'admin'
+
+function reportErrors(role: ReportRole): RequestErrors {
+  return {
+    fallback: 'Could not load the report, please try again',
+    statuses: { 403: role === 'admin' ? 'Admin access required' : 'Teacher access required', 404: 'Class not found' },
+  }
 }
 
-function reportUrl(classId: string, ending: string) {
-  return `/api/teacher/classes/${encodeURIComponent(classId)}/${ending}`
+function reportUrl(role: ReportRole, classId: string, ending: 'report' | 'report.csv') {
+  return `/api/${role}/classes/${encodeURIComponent(classId)}/${ending}`
 }
 
-export async function getClassReport(classId: string): Promise<ClassReport> {
-  const res = await apiRequest(reportUrl(classId, 'report'), undefined, errors)
+export async function getClassReport(classId: string, role: ReportRole = 'teacher'): Promise<ClassReport> {
+  const res = await apiRequest(reportUrl(role, classId, 'report'), undefined, reportErrors(role))
   return res.json() as Promise<ClassReport>
 }
 
-export async function getClassReportCsv(classId: string): Promise<{ file: Blob; filename: string }> {
-  const res = await apiRequest(reportUrl(classId, 'report.csv'), undefined, errors)
+export async function getClassReportCsv(classId: string, role: ReportRole = 'teacher'): Promise<{ file: Blob; filename: string }> {
+  const res = await apiRequest(reportUrl(role, classId, 'report.csv'), undefined, reportErrors(role))
   // The backend picks the name, e.g. attachment; filename="French-101-report-2026-11-25.csv".
   const match = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')
   return { file: await res.blob(), filename: match?.[1] ?? 'class-report.csv' }

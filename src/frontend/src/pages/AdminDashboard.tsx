@@ -7,6 +7,7 @@ import { logout } from '../api/logout'
 import { SessionEndedError } from '../api/sessionEnded'
 import AdminClassList from '../components/AdminClassList'
 import GuestRuns from '../components/GuestRuns'
+import ClassReportPage from './ClassReportPage'
 
 const NEW_ADMIN_FIELDS = [
   ['first_name', 'First name', 'text'], ['last_name', 'Last name', 'text'], ['username', 'Username', 'text'],
@@ -22,6 +23,7 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [classes, setClasses] = useState<AdminClass[] | null>(null)
   const [classesError, setClassesError] = useState('')
   const [selectedClassId, setSelectedClassId] = useState('')
+  const [reportFor, setReportFor] = useState<AdminClass | null>(null)
   const inFlight = useRef(false)
   const active = useRef(true)
 
@@ -123,6 +125,10 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       `${label} ${archived ? 'archived' : 'un-archived'}.`)
   }
 
+  if (reportFor) {
+    return <ClassReportPage classroom={reportFor} role="admin" onBack={() => setReportFor(null)} onSessionEnded={onLogout} />
+  }
+
   return (
     <main>
       <h1>Admin dashboard</h1>
@@ -152,7 +158,7 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
         </fieldset>
       </form>
       <AdminClassList classes={classes} error={classesError} disabled={busy}
-        selectedId={selectedClassId} onSelect={setSelectedClassId} onArchive={archive} />
+        selectedId={selectedClassId} onSelect={setSelectedClassId} onViewReport={setReportFor} onArchive={archive} />
       <GuestRuns onSessionEnded={onLogout} />
       <form onSubmit={submitNewAdmin}>
         <fieldset disabled={busy}>
