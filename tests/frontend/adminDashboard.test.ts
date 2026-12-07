@@ -9,12 +9,17 @@ import { SessionEndedError } from '../../src/frontend/src/api/sessionEnded'
 import AdminClassList from '../../src/frontend/src/components/AdminClassList'
 import AdminDashboard from '../../src/frontend/src/pages/AdminDashboard'
 
-const operations = [() => approveTeacher(' Teacher@Example.com '), () => reassignClass(' c1 ', ' Teacher@Example.com ')]
+const operations = [
+  () => approveTeacher(' Teacher@Example.com '),
+  () => reassignClass(' c1 ', ' Teacher@Example.com '),
+  () => createClassForTeacher(' French 101 ', 'fr', ' Teacher@Example.com '),
+]
 afterEach(() => vi.unstubAllGlobals())
 
 test.each([
   { index: 0, path: '/approved-teachers', method: 'POST', body: { email: 'teacher@example.com' }, status: 201 },
   { index: 1, path: '/classes/c1/teacher', method: 'PATCH', body: { teacher_email: 'teacher@example.com' }, status: 200 },
+  { index: 2, path: '/classes', method: 'POST', body: { name: 'French 101', language_code: 'fr', teacher_email: 'teacher@example.com' }, status: 201 },
 ])('admin operation $index sends normalized input', async ({ index, path, method, body, status }) => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, status })
   vi.stubGlobal('fetch', fetchMock)
@@ -27,7 +32,7 @@ test.each([
 test.each([
   [400, {}, 'Choose a registered, approved teacher'], [403, {}, 'Admin access required'],
   [404, { detail: 'Class not found' }, 'Class not found'], [409, { detail: 'That teacher is archived' }, 'That teacher is archived'],
-  [409, {}, 'Could not save changes'], [422, {}, 'Check the email and class ID'],
+  [409, {}, 'Could not save changes'],
   [503, { detail: 'Database unavailable' }, 'Could not save changes'],
 ])('admin operations explain failure %s', async (status, body, message) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => body }))
@@ -41,6 +46,13 @@ test('expired sessions return to login', async () => {
   await expect(removeApprovedTeacher('teacher@example.com')).rejects.toThrow(SessionEndedError)
 })
 
+test('admin operations explain validation errors', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 422, json: async () => ({}) }))
+  await expect(operations[0]()).rejects.toThrow('Check the email and class ID')
+  await expect(operations[1]()).rejects.toThrow('Check the email and class ID')
+  await expect(operations[2]()).rejects.toThrow('Enter a class name, supported language, and valid teacher email')
+})
+
 test('network failures allow retry', async () => {
   const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'))
     .mockResolvedValueOnce({ ok: true, status: 201 })
@@ -52,7 +64,7 @@ test('network failures allow retry', async () => {
 test('dashboard contains labelled required fields, separate forms and logout', () => {
   const html = renderToStaticMarkup(createElement(AdminDashboard, { onLogout: vi.fn() }))
   expect(html.match(/<form/g)).toHaveLength(5)
-  expect(html.match(/type="email" required/g)).toHaveLength(3)
+  expect(html.match(/type="email" required/g)).toHaveLength(4)
   for (const text of ['Admin dashboard', 'Approve email', 'Reassign class', 'Choose a class', 'Add an admin account', 'Delete an admin account', 'Log out', 'Enrollments and progress are kept.', 'All classes', 'Loading classes...']) expect(html).toContain(text)
   expect(html).not.toContain('role="alert"')
   expect(html).toContain('Approved teacher emails')

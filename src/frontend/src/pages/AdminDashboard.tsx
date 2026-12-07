@@ -9,6 +9,7 @@ import { SessionEndedError } from '../api/sessionEnded'
 import AdminAccountEdit from '../components/AdminAccountEdit'
 import AdminClassList from '../components/AdminClassList'
 import GuestRuns from '../components/GuestRuns'
+import { LANGUAGES } from '../utils/languages'
 import ClassReportPage from './ClassReportPage'
 
 const NEW_ADMIN_FIELDS = [
@@ -31,6 +32,7 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [reportFor, setReportFor] = useState<AdminClass | null>(null)
   const inFlight = useRef(false)
   const active = useRef(true)
+  const latestClassLoad = useRef(0)
 
   useEffect(() => {
     active.current = true
@@ -71,11 +73,15 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   }
 
   async function loadClasses() {
+    const requestId = ++latestClassLoad.current
     try {
       const items = await getAllClasses()
-      if (active.current) { setClasses(items); setClassesError('') }
+      if (active.current && requestId === latestClassLoad.current) {
+        setClasses(items)
+        setClassesError('')
+      }
     } catch (err) {
-      if (!active.current) return
+      if (!active.current || requestId !== latestClassLoad.current) return
       if (err instanceof SessionEndedError) onLogout()
       else setClassesError((err as Error).message)
     }
@@ -115,6 +121,14 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       reassign ? 'Class reassigned. Enrollments and progress are preserved.' : 'Teacher email approved for signup.', form)
   }
 
+  function submitNewClass(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    void run(async () => {
+      await createClassForTeacher(String(data.get('name')), String(data.get('languageCode')), String(data.get('email')))
+      await loadClasses()
+    }, 'Class created for the assigned teacher.', form)
   function submitApprovalRemoval(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
@@ -175,6 +189,18 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           <button type="submit">Approve email</button>
         </fieldset>
       </form>
+      <form onSubmit={submitNewClass}>
+        <fieldset disabled={busy}>
+          <legend>Create a class</legend>
+          <p><label>Class name <input name="name" required /></label></p>
+          <p><label>Language{' '}
+            <select name="languageCode" defaultValue="" required>
+              <option value="">Choose a language</option>
+              {Object.entries(LANGUAGES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            </select>
+          </label></p>
+          <label>Assigned teacher email <input name="email" type="email" required /></label>{' '}
+          <button type="submit">Create class</button>
       <form onSubmit={submitApprovalRemoval}>
         <fieldset disabled={busy}>
           <legend>Approved teacher emails</legend>
