@@ -191,6 +191,8 @@ No schema migration is required. Integration tests use `TEST_DATABASE_URL` and t
 
 ### Admin dashboard
 
+In **All classes**, choose an active or archived class, then select **View report** to see student progress and the hardest levels or download the CSV. **Back** returns to the same selected class.
+
 Signed-in admins see forms to approve teacher signup emails and reassign a class using its UUID and an approved teacher's email.
 Approval permits signup; the teacher must register before receiving a class. Reassignment preserves enrollments and progress.
 Requests show success/errors, preserve input on failure for retry, and disable actions while saving. Expired sessions return to login.
