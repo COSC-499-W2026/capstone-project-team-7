@@ -191,6 +191,10 @@ and JSON `{"email": "teacher@example.com"}`, using the existing `session` cookie
 Emails are trimmed and lowercased. Success returns 201 with `email` and `approved: true`.
 Missing, invalid, or expired sessions return 401; non-admins get 403; duplicate approvals
 get 409; invalid input gets 422; database failures get 503. Approval enables teacher signup.
+`GET /api/admin/approved-teachers` returns the approved email addresses in alphabetical order as
+`[{"email": "teacher@example.com"}]`. `DELETE /api/admin/approved-teachers?email=teacher%40example.com`
+returns 204 on removal or 404 if the email is already absent. Removing an approval prevents future signup with that email
+and removes its eligibility for class reassignment. Existing teacher accounts and classes are preserved.
 No schema migration is required. Integration tests use `TEST_DATABASE_URL` and temporary schemas:
 `python -m pytest tests/backend/test_teacher_approval.py -v`.
 
@@ -200,6 +204,7 @@ In **All classes**, choose an active or archived class, then select **View repor
 
 Signed-in admins see forms to approve teacher signup emails and reassign a class using its UUID and an approved teacher's email.
 Approval permits signup; the teacher must register before receiving a class. Reassignment preserves enrollments and progress.
+The approved teacher email list on the dashboard lets admins select an address and remove its approval.
 Requests show success/errors, preserve input on failure for retry, and disable actions while saving. Expired sessions return to login.
 Admins can also select another admin account and confirm its permanent deletion.
 Tests: `cd src/frontend && npm test && npm run build`.
