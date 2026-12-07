@@ -149,12 +149,16 @@ test('a teacher email already in use shows the same message', async () => {
   await expect(signup(info, 'teacher')).rejects.toThrow('That email or username is already in use.')
 })
 
-test('a new teacher account waits for verification before logging in', async () => {
+test('a new teacher account is logged straight in', async () => {
   const fetchMock = fakeSignupThenLogin(201, 200)
 
-  await expect(signupAndLogin(info, 'teacher')).resolves.toBeNull()
+  await expect(signupAndLogin(info, 'teacher')).resolves.not.toBeNull()
   expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/auth/teacher/signup', expect.anything())
-  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: info.email, password: info.password }),
+  })
 })
 
 test('the create account page lets you choose student or teacher, with student picked first', () => {

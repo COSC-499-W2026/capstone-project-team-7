@@ -22,7 +22,7 @@ export async function login(email: string, password: string): Promise<LoginResul
   })
 
   if (res.status === 401) throw new Error('Wrong email or password')
-  // The backend explains why sign-in is blocked.
+  // 403 is an archived account and 429 is too many attempts; the backend explains both.
   if (res.status === 403 || res.status === 429) {
     const body = await res.json().catch(() => null)
     throw new Error(typeof body?.detail === 'string' ? body.detail : 'Something went wrong, please try again')

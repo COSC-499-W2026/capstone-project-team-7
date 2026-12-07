@@ -2,18 +2,24 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  approveTeacher, createAdmin, deleteAdmin, getAllClasses, getOtherAdmins, reassignClass, setArchived, type AdminClass,
+  approveTeacher, createAdmin, deleteAdmin, getAllClasses, getApprovedTeachers, getOtherAdmins, reassignClass,
+  removeApprovedTeacher, setArchived, type AdminClass,
 } from '../../src/frontend/src/api/admin'
 import { SessionEndedError } from '../../src/frontend/src/api/sessionEnded'
 import AdminClassList from '../../src/frontend/src/components/AdminClassList'
 import AdminDashboard from '../../src/frontend/src/pages/AdminDashboard'
 
-const operations = [() => approveTeacher(' Teacher@Example.com '), () => reassignClass(' c1 ', ' Teacher@Example.com ')]
+const operations = [
+  () => approveTeacher(' Teacher@Example.com '),
+  () => reassignClass(' c1 ', ' Teacher@Example.com '),
+  () => createClassForTeacher(' French 101 ', 'fr', ' Teacher@Example.com '),
+]
 afterEach(() => vi.unstubAllGlobals())
 
 test.each([
   { index: 0, path: '/approved-teachers', method: 'POST', body: { email: 'teacher@example.com' }, status: 201 },
   { index: 1, path: '/classes/c1/teacher', method: 'PATCH', body: { teacher_email: 'teacher@example.com' }, status: 200 },
+  { index: 2, path: '/classes', method: 'POST', body: { name: 'French 101', language_code: 'fr', teacher_email: 'teacher@example.com' }, status: 201 },
 ])('admin operation $index sends normalized input', async ({ index, path, method, body, status }) => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, status })
   vi.stubGlobal('fetch', fetchMock)
@@ -26,7 +32,7 @@ test.each([
 test.each([
   [400, {}, 'Choose a registered, approved teacher'], [403, {}, 'Admin access required'],
   [404, { detail: 'Class not found' }, 'Class not found'], [409, { detail: 'That teacher is archived' }, 'That teacher is archived'],
-  [409, {}, 'Could not save changes'], [422, {}, 'Check the email and class ID'],
+  [409, {}, 'Could not save changes'],
   [503, { detail: 'Database unavailable' }, 'Could not save changes'],
 ])('admin operations explain failure %s', async (status, body, message) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => body }))
@@ -36,6 +42,15 @@ test.each([
 test('expired sessions return to login', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }))
   for (const operation of operations) await expect(operation()).rejects.toThrow(SessionEndedError)
+  await expect(getApprovedTeachers()).rejects.toThrow(SessionEndedError)
+  await expect(removeApprovedTeacher('teacher@example.com')).rejects.toThrow(SessionEndedError)
+})
+
+test('admin operations explain validation errors', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 422, json: async () => ({}) }))
+  await expect(operations[0]()).rejects.toThrow('Check the email and class ID')
+  await expect(operations[1]()).rejects.toThrow('Check the email and class ID')
+  await expect(operations[2]()).rejects.toThrow('Enter a class name, supported language, and valid teacher email')
 })
 
 test('network failures allow retry', async () => {
@@ -48,10 +63,33 @@ test('network failures allow retry', async () => {
 
 test('dashboard contains labelled required fields, separate forms and logout', () => {
   const html = renderToStaticMarkup(createElement(AdminDashboard, { onLogout: vi.fn() }))
-  expect(html.match(/<form/g)).toHaveLength(4)
-  expect(html.match(/type="email" required/g)).toHaveLength(3)
+  expect(html.match(/<form/g)).toHaveLength(5)
+  expect(html.match(/type="email" required/g)).toHaveLength(4)
   for (const text of ['Admin dashboard', 'Approve email', 'Reassign class', 'Choose a class', 'Add an admin account', 'Delete an admin account', 'Log out', 'Enrollments and progress are kept.', 'All classes', 'Loading classes...']) expect(html).toContain(text)
   expect(html).not.toContain('role="alert"')
+  expect(html).toContain('Approved teacher emails')
+  expect(html).toContain('Loading approved teacher emails')
+})
+
+test('loads approved teacher emails and removes the selected email', async () => {
+  const approvals = [{ email: 'teacher+test@example.com' }]
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => approvals })
+    .mockResolvedValueOnce({ ok: true, status: 204 })
+  vi.stubGlobal('fetch', fetchMock)
+  await expect(getApprovedTeachers()).resolves.toEqual(approvals)
+  await expect(removeApprovedTeacher(' Teacher+Test@EXAMPLE.com ')).resolves.toBeUndefined()
+  expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/admin/approved-teachers', undefined)
+  expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/admin/approved-teachers?email=teacher%2Btest%40example.com', { method: 'DELETE' })
+})
+
+test('reports list failures and stale approvals', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: false, status: 503 })
+    .mockResolvedValueOnce({ ok: false, status: 404 })
+  vi.stubGlobal('fetch', fetchMock)
+  await expect(getApprovedTeachers()).rejects.toThrow('Could not load approved teacher emails')
+  await expect(removeApprovedTeacher('teacher@example.com')).rejects.toThrow('no longer on the approval list')
 })
 
 
@@ -95,7 +133,7 @@ function findButton(props: ListProps, label: string) {
   const walk = (node: ReactNode) => {
     if (Array.isArray(node)) return node.forEach(walk)
     if (!isValidElement<{ children?: ReactNode; 'aria-label'?: string }>(node)) return
-    if (node.type === 'button' && node.props['aria-label'] === label) found = node as typeof found
+    if (node.type === 'button' && (node.props['aria-label'] ?? node.props.children) === label) found = node as typeof found
     walk(node.props.children)
   }
   walk(AdminClassList(props))
@@ -127,7 +165,10 @@ test.each([
   await expect(setArchived('classes', 'c1', false)).rejects.toThrow(detail)
 })
 
-const LIST = { classes: CLASSES, error: '', disabled: false, selectedId: '', onSelect: vi.fn(), onArchive: vi.fn() }
+const LIST: ListProps = {
+  classes: CLASSES, error: '', disabled: false, selectedId: '',
+  onSelect: vi.fn(), onViewReport: vi.fn(), onArchive: vi.fn(),
+}
 const renderList = (changes: Partial<ListProps> = {}) => renderToStaticMarkup(createElement(AdminClassList, { ...LIST, ...changes }))
 
 test('the class dropdown lists every class and marks archived ones', () => {
@@ -178,6 +219,32 @@ test('archive and un-archive buttons pass the right kind, id and action', () => 
     ['classes', 'c1', true, 'French 101'], ['teachers', 't1', true, 'Tia Park'],
     ['students', 's2', false, 'Ben Ng'], ['classes', 'c2', false, 'Old Spanish'],
   ])
+})
+
+test.each(CLASSES)('View report opens the selected class ($name)', (classroom) => {
+  const onViewReport = vi.fn()
+  const onArchive = vi.fn()
+  const props = { ...LIST, selectedId: classroom.id, onViewReport, onArchive }
+
+  expect(renderList(props)).toContain('<button type="button">View report</button>')
+  findButton(props, 'View report').props.onClick()
+
+  expect(onViewReport).toHaveBeenCalledExactlyOnceWith(classroom)
+  expect(onArchive).not.toHaveBeenCalled()
+})
+
+test.each<Partial<ListProps>>([
+  { selectedId: '' },
+  { selectedId: 'missing-class' },
+  { selectedId: 'c1', classes: null },
+  { selectedId: 'c1', classes: [] },
+  { selectedId: 'c1', error: 'Could not load classes' },
+])('View report is unavailable without a visible selected class (%j)', (props) => {
+  expect(renderList(props)).not.toContain('View report')
+})
+
+test('View report is disabled while an admin action is saving', () => {
+  expect(renderList({ selectedId: 'c1', disabled: true })).toMatch(/<button[^>]*disabled=""[^>]*>View report<\/button>/)
 })
 
 test('the class list shows loading, empty and error states', () => {

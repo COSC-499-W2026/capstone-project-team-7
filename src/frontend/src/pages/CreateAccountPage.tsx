@@ -3,7 +3,7 @@ import type { LoginResult } from '../api/login'
 import { signupAndLogin, type AccountType, type SignupInfo } from '../api/signup'
 
 interface Props {
-  onCreated: (login: LoginResult | null, accountType: AccountType) => void
+  onCreated: (login: LoginResult | null) => void
   onBack: () => void
 }
 
@@ -28,7 +28,7 @@ export default function CreateAccountPage({ onCreated, onBack }: Props) {
     setError('')
     setLoading(true)
     try {
-      onCreated(await signupAndLogin(info, accountType), accountType)
+      onCreated(await signupAndLogin(info, accountType))
     } catch (err) {
       setError((err as Error).message)
     } finally {

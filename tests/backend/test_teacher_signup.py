@@ -21,7 +21,6 @@ URL = "/api/auth/teacher/signup"
 
 @pytest.fixture
 def signup_database(monkeypatch):
-    monkeypatch.setattr(teacher_signup, "send_teacher_verification_email", lambda *_: None)
     url = os.getenv("TEST_DATABASE_URL")
     if not url:
         pytest.skip("Set TEST_DATABASE_URL to run teacher signup integration tests")
