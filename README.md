@@ -86,6 +86,10 @@ The larger Level 1 processes are broken down further in their own diagrams:
 - **6.0 Manage Level Content**: Adding locations and audio. [Levels DFD](./docs/design/DFDs/levels-dfd.png)
 - **7.0 User Management**: Approving teacher emails and managing accounts and classes. [User DFD](./docs/design/DFDs/user-dfd.png)
 
+## Design Assets
+
+The badges, profile icons and mockups are original art made with Claude (an AI assistant by Anthropic), based on our team's ideas and feedback. No icon libraries, clip art or outside images were used, and all fonts are from Google Fonts under the SIL Open Font License. See [design assets](docs/design/design-assets.md) for where each asset came from and its license.
+
 ## Run the Backend and PostgreSQL Locally
 
 Install Python 3.13 and Docker Desktop, and start Docker Desktop. From the repository root:
@@ -133,11 +137,12 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
 `StudentSignupRequest` in `src/backend/schemas.py` validates email, password, first/last
-name, student number and username. Profile text is trimmed; passwords are preserved.
+name and username. Profile text is trimmed; passwords are preserved.
 The full email address is lowercased to match case-insensitive account lookups and uniqueness.
 The signup password policy is at least 8 characters, not all whitespace, and at most
-72 UTF-8 bytes to match bcrypt. Usernames allow up to 50 characters and student numbers
-up to 30, matching PostgreSQL. Unknown fields (including `role`) are rejected.
+72 UTF-8 bytes to match bcrypt. Usernames allow up to 50 characters, matching PostgreSQL.
+Unknown fields (including `role`) are rejected. Student numbers are no longer collected: an optional
+`student_number` is still accepted so the current signup page keeps working, but it is ignored and never saved.
 Duplicate checks and account persistence will be added with the signup service and endpoint.
 
 Run the backend API tests:
@@ -183,6 +188,9 @@ Errors include 400 for an unavailable teacher, 401 without a session, 403 for no
 A logged-in administrator can enroll a registered student in any class with `POST /api/admin/classes/{uuid}/students` and `{"student_number": "..."}`.
 Success returns 201 with `class_id`, `student_id`, and `student_number`. Errors: 401 no session, 403 non-admins, 404 `"Class not found"`, 404 `"Student not found"`,
 409 `"Student already enrolled"`, 422 blank or over-long student number or invalid UUID, 503 database failure.
+A logged-in administrator can enroll a registered student in any class with `POST /api/admin/classes/{uuid}/students` and `{"username": "..."}`.
+The username is matched ignoring case. Success returns 201 with `class_id`, `student_id`, and `username`. Errors: 401 no session, 403 non-admins, 404 `"Class not found"`,
+404 `"Student not found"` (no student has that username), 409 `"Student already enrolled"`, 422 blank or over-long username, unknown fields or invalid UUID, 503 database failure.
 Run `python -m pytest tests/backend/test_admin_enrollment.py -v`; the integration test runs when `DATABASE_URL` is set.
 
 ### Teacher approvals API
@@ -192,16 +200,29 @@ and JSON `{"email": "teacher@example.com"}`, using the existing `session` cookie
 Emails are trimmed and lowercased. Success returns 201 with `email` and `approved: true`.
 Missing, invalid, or expired sessions return 401; non-admins get 403; duplicate approvals
 get 409; invalid input gets 422; database failures get 503. Approval enables teacher signup.
+`GET /api/admin/approved-teachers` returns the approved email addresses in alphabetical order as
+`[{"email": "teacher@example.com"}]`. `DELETE /api/admin/approved-teachers?email=teacher%40example.com`
+returns 204 on removal or 404 if the email is already absent. Removing an approval prevents future signup with that email
+and removes its eligibility for class reassignment. Existing teacher accounts and classes are preserved.
 No schema migration is required. Integration tests use `TEST_DATABASE_URL` and temporary schemas:
 `python -m pytest tests/backend/test_teacher_approval.py -v`.
 
 ### Admin dashboard
 
+In **All classes**, choose an active or archived class, then select **View report** to see student progress and the hardest levels or download the CSV. **Back** returns to the same selected class.
+
 Signed-in admins see forms to approve teacher signup emails and reassign a class using its UUID and an approved teacher's email.
 Approval permits signup; the teacher must register before receiving a class. Reassignment preserves enrollments and progress.
+The approved teacher email list on the dashboard lets admins select an address and remove its approval.
 Requests show success/errors, preserve input on failure for retry, and disable actions while saving. Expired sessions return to login.
 Admins can also select another admin account and confirm its permanent deletion.
 Tests: `cd src/frontend && npm test && npm run build`.
+
+### Editing student and teacher accounts
+
+In the admin dashboard, choose an account under **Edit student or teacher accounts** to correct its first name, last name, or username. The editor includes accounts with no class and archived accounts. Saving keeps the account ID, sign-in email, and class memberships.
+
+`GET /api/admin/accounts` lists editable accounts with their ID, role, names, and username. `PATCH /api/admin/accounts/{account_id}` accepts any of `first_name`, `last_name`, and `username` and returns the updated account. Send at least one field. A username already in use, including a different capitalization, returns 409. Both routes require an admin session. The edit route returns 404 for unknown IDs and admin accounts.
 
 ### Admin accounts API
 
@@ -233,6 +254,14 @@ A missing, expired, or logged-out session returns 401 `"Unauthorized"`; 503 if t
 Protected routes reuse the same check with `Depends(current_user)` from `auth.py`.
 Routes for one role use `require_student`, `require_teacher` or `require_admin` from `auth.py`, which return 403 `"Student access required"`, `"Teacher access required"` or `"Admin access required"` for other roles.
 An account whose role has no dashboard gets 403 `"This account cannot sign in"` from login and `/me`, and login creates no session.
+An archived account gets the normal 401 `"Invalid credentials"` for a wrong password. With the right password it gets 403
+`"This account has been archived. Contact your teacher or an admin to reactivate it."` and no session; only the real owner sees this, so it doesn't reveal which emails have accounts.
+
+### Login limit
+
+`POST /api/auth/login` allows 5 failed logins per email in 15 minutes. After that it returns 429 `"Too many failed logins. Please try again in 15 minutes."` with a `Retry-After` header in seconds, even for the right password, and creates no session. Wrong passwords and unknown emails both count, so the limit doesn't show which emails have accounts. Emails are compared trimmed and case-insensitively. A successful login clears the count, and a failure older than 15 minutes stops counting.
+Failures are kept in the `login_failures` table (migration 027) under a hash of the email, so mistyped passwords are never stored. Run `python migrate.py` after pulling.
+Run `python -m pytest tests/backend/test_login_limit.py -v` with `TEST_DATABASE_URL` set.
 
 ### Change password API
 
@@ -254,7 +283,7 @@ assigned class, view its language and join code, retry loading failures, and log
 Expired sessions return to login. The New class form accepts a name and one of the six
 supported languages. A successful creation selects the new class and shows its join
 code; failures keep the entered details for retry. Selecting a class shows its roster.
-Teachers can add registered students by student number or confirm removal of their
+Teachers can add registered students by username or confirm removal of their
 enrollment; student accounts are kept. Removed students are listed under "Removed students" with
 the date they were removed, and can be added back. A reload button appears only when loading the roster fails.
 The Clue audio section lists the class's locations with whether each has audio, and uploads an MP3 for the chosen
@@ -271,24 +300,46 @@ and [empty class](docs/screenshots/manage-roster-empty.png).
 After login, `GET /api/teacher/classes` lists assigned classes; `GET /api/teacher/classes/{uuid}` returns one assigned class.
 `POST /api/teacher/classes` with `name` and `language_code` creates a class owned by the teacher and returns 201; a blank name or unknown language returns 422.
 All use the existing `session` cookie: 401 for missing/invalid/expired sessions, 403 for non-teachers, 404 for unassigned/missing classes, and 503 for database failures.
-Responses include `id`, `name`, `language_code`, and `class_code`; no assigned classes returns `[]`. Use HTTPS for the Secure login cookie.
+Responses include `id`, `name`, `language_code`, and `class_code`, and the list also includes `archived_at` (null unless the class is archived); no assigned classes returns `[]`. Use HTTPS for the Secure login cookie.
 Run `python -m pytest tests/backend/test_teacher_access.py -v` with `TEST_DATABASE_URL` set; integration tests use temporary schemas and real login.
 
-### Student deletion API
+### Archiving accounts and classes
 
-An administrator can delete a student with `DELETE /api/admin/students/{uuid}`, using the existing `session` cookie.
-The student's enrollments, languages and sessions are removed with the account; their classes are kept.
-Success returns 204; 401/403 for missing sessions or non-admins, 404 for unknown ids or non-student accounts, 503 for database failures.
-### Teacher deletion API
+Admins archive students, teachers and classes instead of deleting them, so teachers keep students' progress for their records.
+Archiving only sets `archived_at` (and `archived_by` for accounts: the admin who did it). Nothing else is changed or deleted, so
+un-archiving puts everything back exactly as it was. All games, badges, enrollments and reports stay. Migration
+`025_archive_users_and_classes.sql` adds these columns; null means active. The shared logic is in `src/backend/utils/archiving.py`.
 
-An administrator can delete a teacher with `DELETE /api/admin/teachers/{uuid}`, using the existing `session` cookie.
-Deleting a class removes its student enrollments, so the request is refused with 409 until every class has been reassigned
-with `PATCH /api/admin/classes/{uuid}/teacher`. Success returns 204; 401/403 for missing sessions or non-admins, 404 for unknown teachers, 503 for database failures.
+All routes below need an admin `session` cookie: 401 without a session, 403 for non-admins, 422 for an invalid UUID, 503 for database failures.
+
+**Students:** `POST /api/admin/students/{uuid}/archive` archives a student and logs them out (their sessions are deleted);
+`POST /api/admin/students/{uuid}/unarchive` clears `archived_at` and `archived_by` so they can log in again. Both return 204.
+Errors: 404 `"Student not found"` (unknown id or not a student account), 409 `"Student is already archived"` / `"Student is not archived"`.
+Archived students don't appear on class leaderboards, but still appear in teacher reports.
+
+**Teachers:** `POST /api/admin/teachers/{uuid}/archive` and `.../unarchive` work the same way and return 204.
+A teacher can't be archived while any of their classes is active: 409 `"Reassign or archive this teacher's classes first"`
+(reassign with `PATCH /api/admin/classes/{uuid}/teacher`). Other errors: 404 `"Teacher not found"`, 409 `"Teacher is already archived"` / `"Teacher is not archived"`.
+
+**Classes:** `POST /api/admin/classes/{uuid}/archive` and `.../unarchive` return 200 with `id` and `archived_at`.
+An archived class's code can't be used to join it, and teachers can't assign it new hunts. Errors: 404 `"Class not found"`,
+409 `"Class is already archived"` / `"Class is not archived"`, and 409 `"Un-archive or reassign the teacher first"` when un-archiving a class whose teacher is archived.
+Archived classes still appear in the teacher's class list (with `archived_at` set), so teachers can open their reports, but their hunts no longer show in students' assigned hunts.
+
+**Roster of every class:** `GET /api/admin/classes` lists every class, active ones first, then by name. Each has `id`, `name`, `language_code`,
+`class_code`, `archived_at`, a `teacher` (`id`, `first_name`, `last_name`, `email`, `archived_at`, `archived_by`) and its `students`
+(`id`, `first_name`, `last_name`, `username`, enrollment `status`, `archived_at`, `archived_by`). Passwords are never returned.
+
+**Reassigning a class:** `PATCH /api/admin/classes/{uuid}/teacher` with `{"teacher_email": "..."}` moves a class to an approved teacher and returns `id` and `teacher_id`.
+Errors: 400 `"Invalid teacher"` (not an approved teacher), 404 `"Class not found"`, 409 `"That teacher is archived"`.
+
+Run `python -m pytest tests/backend/test_admin_classes.py tests/backend/test_student_deletion.py tests/backend/test_teacher_deletion.py -v` with `TEST_DATABASE_URL` set.
 ### Class enrollment API
 
-`POST /api/teacher/classes/{uuid}/students` with `{"student_number": "..."}` enrolls a registered student and returns 201 with `class_id`, `student_id`, and `student_number`.
+`POST /api/teacher/classes/{uuid}/students` with `{"username": "..."}` enrolls a registered student and returns 201 with `class_id`, `student_id`, and `username`.
+The username is matched ignoring case, and only student accounts are found.
 Only teachers can enroll, and only into classes they own. Errors: 401 no session, 403 students and admins, 404 `"Class not found"` (missing or another teacher's class),
-404 `"Student not found"` (no student has that number), 409 `"Student already enrolled"`, 422 blank or over-long student number, 503 database failure.
+404 `"Student not found"` (no student has that username), 409 `"Student already enrolled"`, 422 blank or over-long username or unknown fields, 503 database failure.
 `DELETE /api/teacher/classes/{uuid}/students/{student_id}` removes the student from the class and returns 204. The account and the enrollment row are kept:
 the row is marked `unenrolled` with `unenrolled_at`, so teachers keep the student's class history. Removed students stay on the roster as removed, and drop off
 the class leaderboard and the student's own classes and hunts. Adding them back (teacher, admin, or join code) re-activates the same row and keeps the original `enrolled_at`.
@@ -298,14 +349,24 @@ Run `python -m pytest tests/backend/test_class_enrollment.py -v` with `TEST_DATA
 ### Class roster API
 
 `GET /api/teacher/classes/{uuid}/students` lists the class's students, including removed ones, ordered by lastname. Each has `student_id`, `username`, `first_name`, `last_name`,
-`student_number`, `status` (`enrolled` or `unenrolled`), and `unenrolled_at` (null while enrolled).
+`status` (`enrolled` or `unenrolled`), and `unenrolled_at` (null while enrolled).
 A class with no students returns `[]`. Same auth rules. Errors: 404 `"Class not found"` (missing or another teacher's class), 422 invalid UUID, 503 database failure.
 Run `python -m pytest tests/backend/test_class_roster.py -v` with `TEST_DATABASE_URL` set.
+
+### Admin class report API
+
+Admins can read reports for any class, including archived classes, using their session cookie.
+
+- `GET /api/admin/classes/{class_id}/report` returns the same `students` and `hardest_levels` data as the teacher report.
+- `GET /api/admin/classes/{class_id}/report.csv` downloads the same data as a CSV named after the class and dated in UBCO's time zone.
+
+Missing or invalid sessions return 401, non-admins get 403, unknown classes get 404, invalid class UUIDs get 422, and database failures get 503.
+Run `python -m pytest tests/backend/test_admin_class_report.py -v` with `TEST_DATABASE_URL` set.
 
 ### Student class join API
 
 After login, a student can `POST /api/student/classes/join` with `{"class_code": "ABC123DEF456"}` to enrol themselves; the code is trimmed and uppercased.
-Success returns 201 with the class `id`, `name`, and `language_code`. An unknown code returns 404 `"Class not found"`, joining twice returns 409 `"Already enrolled"`, and a blank or over-long code returns 422.
+Success returns 201 with the class `id`, `name`, and `language_code`. An unknown code, or the code of an archived class, returns 404 `"Class not found"`, joining twice returns 409 `"Already enrolled"`, and a blank or over-long code returns 422.
 Missing/invalid/expired sessions return 401, non-students get 403, and database failures return 503.
 Run `python -m pytest tests/backend/test_student_enrollment.py -v` with `TEST_DATABASE_URL` set.
 The student dashboard has a "Join a class" box that sends this request and shows the class name, or a message for each error.
@@ -324,7 +385,7 @@ Tests: `cd src/frontend && npm test && npm run build`.
 Returns an array of `{rank, username, total_points, profile_icon}`; unequipped icons are `null`.
 Totals include all completed games in the class's language, including games before enrollment.
 Games have no class link: classes sharing a language use the same game totals for their members.
-Unfinished games are excluded; students without qualifying games have zero points.
+Unfinished games are excluded; students without qualifying games have zero points. Archived students aren't listed.
 Equal scores share ranks (1, 1, 3), ordered by username within ties.
 Errors: 401 unauthenticated, 403 wrong role/not enrolled, 404 class missing, 422 invalid UUID, 503 database unavailable.
 Tests: `python -m pytest tests/backend/test_student_leaderboard.py -q` (set `TEST_DATABASE_URL` for SQL coverage).
@@ -349,7 +410,7 @@ Tests: `python -m pytest tests/backend/test_student_progress.py -v` with `TEST_D
 ### Assigned hunts API
 
 `POST /api/teacher/classes/{uuid}/hunts` with `{"difficulty": "basic", "due_date": "2026-11-30"}` assigns a hunt to a class the teacher owns and returns 201 with `id`, `class_id`, `language_code`, `difficulty`, `due_date`, and `building`.
-`difficulty` is `basic`, `advanced`, or `expert`; `due_date` is optional and can't be before today. The language is taken from the class. Assigning the same hunt twice is allowed.
+`difficulty` is `basic`, `advanced`, or `expert`; `due_date` is optional and can't be before today. The language is taken from the class. Assigning the same hunt twice is allowed. An archived class returns 409 `"This class is archived"`.
 
 For a Basic hunt, leave **Any building** selected to use ready locations across campus, or select a building from the dropdown, which only shows buildings with at least five ready Basic locations for the class language. The API accepts an optional `building` field and returns `null` for hunts without a building restriction.
 Errors: 401 no session, 403 students, admins, or another teacher's class, 404 `"Class not found"`, 422 invalid difficulty or due date, 503 database failure.
@@ -357,7 +418,7 @@ Errors: 401 no session, 403 students, admins, or another teacher's class, 404 `"
 Errors: 401 no session, 403 students and admins, 404 `"Class not found"` (missing or another teacher's class), 503 database failure.
 `DELETE /api/teacher/classes/{uuid}/hunts/{hunt_uuid}` deletes a hunt and returns 204. Same errors, plus 404 `"Hunt not found"` if the hunt isn't in that class. Games played for a deleted hunt are kept but no longer linked to it.
 The teacher dashboard hides hunts whose due date has passed unless "Show past-due hunts" is ticked.
-`GET /api/student/hunts` lists hunts assigned to the student's classes, soonest due first, each with `id`, `class_id`, `class_name`, `language_code`, `difficulty`, `due_date`, and `completed` (`true` only if this student has a finished game for that hunt). No hunts returns `[]`.
+`GET /api/student/hunts` lists hunts assigned to the student's active (not archived) classes, soonest due first, each with `id`, `class_id`, `class_name`, `language_code`, `difficulty`, `due_date`, and `completed` (`true` only if this student has a finished game for that hunt). No hunts returns `[]`.
 Missing sessions return 401, non-students get 403.
 Run `python -m pytest tests/backend/test_hunt_assignment.py tests/backend/test_student_hunts.py -v` with `TEST_DATABASE_URL` set.
 
@@ -451,7 +512,8 @@ Errors: 422 no photo, 413 photo too large, 404 not your game, 409 game finished 
 
 Each language has a First hunt badge (finish 1 game), one badge per difficulty (e.g. `fr_basic` "Baguette Buddy": find every location with a French base-game clue in Basic games; teacher-added clues don't count), and a Master badge (e.g. `fr_master` "Eiffel Elite": earn First hunt and every difficulty badge in that language). Names come from the badge designs (`BADGE_NAMES` in `badges.py`).
 Languages are read from the `languages` table, so a new language gets badges automatically, with plain names like "Italian First Hunt" until design names are added.
-The "Polyglot Legend" badge (id `polyglot`, `language` is `null`) is earned by finishing a game in every language in the database.
+The "Polyglot Legend" badge (id `polyglot`, `language` is `null`) is earned by finishing a game on Basic, Advanced and Expert in every language in the database; quit games don't count.
+The badges list returns Polyglot Legend first, then each language's badges together (first hunt, basic, advanced, expert, master), languages in code order.
 Badges are listed in `src/backend/badges.py`; add one with one line there. Apply `008_student_badges.sql`.
 A correct answer checks the student's progress and saves any new badges in `student_badges`, in the same transaction as the answer. A badge is never given twice.
 After login, `GET /api/student/badges` returns every badge with `id`, `name`, `language`, `earned`, and `earned_at` (`null` if locked). Students only see their own.
@@ -523,7 +585,7 @@ Teachers can:
 
 ### Administrators
 
-Administrators manage user accounts and support system maintenance.
+Administrators manage user accounts and support system maintenance. They archive and un-archive students, teachers and classes instead of deleting them.
 
 ### Photo verification feedback
 
@@ -586,20 +648,23 @@ production Nginx image still needs an `/api/` proxy configured in
 
 ### Student registration
 
-`POST /api/auth/student/signup` accepts `email`, `password`, `first_name`, `last_name`,
-`student_number`, and `username`. All fields are required. Emails are validated and
+`POST /api/auth/student/signup` accepts `email`, `password`, `first_name`, `last_name`
+and `username`. All fields are required. Emails are validated and
 lowercased; profile text is trimmed. Passwords keep their original whitespace and require
 at least 8 characters, some non-whitespace text, and at most 72 UTF-8 bytes.
-Usernames allow up to 50 characters and student numbers up to 30. Extra fields are rejected.
+Usernames allow up to 50 characters. Extra fields are rejected, except `student_number`:
+it is still accepted while the signup page sends it, but ignored and never saved (to be removed in M2).
 
 Success returns **201** with `{"id": "<user UUID>", "role": "student"}`.
 The frontend can then send the student to login; signup does not create a session.
-Errors: **409** `"Account details already in use"` for duplicate email, username or student
-number; **422** for invalid input; **503** `"Database unavailable"` for database failures.
+Errors: **409** `"Account details already in use"` for duplicate email or username;
+**422** for invalid input; **503** `"Database unavailable"` for database failures.
 
 `registration.create_student` saves validated signup fields in PostgreSQL with role `student`
-and the existing bcrypt password hash. User and student rows commit together; duplicate
-email, username or student number raises `DuplicateStudentAccount` without leaving partial data.
+and the existing bcrypt password hash. User and student rows commit together; a duplicate
+email or username raises `DuplicateStudentAccount` without leaving partial data.
+Migration `024_optional_student_number.sql` makes `students.student_number` optional and clears every saved
+student number (client privacy request). The column is kept for now so older test data still works.
 Registration tests use a temporary schema in `TEST_DATABASE_URL` (or local `DATABASE_URL`).
 The endpoint passes validated fields with `create_student(**request.model_dump())`.
 After installing backend dependencies and running `python src/backend/migrate.py`, try

@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  approveTeacher, createAdmin, createClassForTeacher, deleteAdmin, getAllClasses, getOtherAdmins, reassignClass, setArchived,
+  approveTeacher, createAdmin, deleteAdmin, getAllClasses, getApprovedTeachers, getOtherAdmins, reassignClass,
+  removeApprovedTeacher, setArchived,
   type AdminAccount, type AdminClass, type ArchiveKind, type NewAdmin,
 } from '../api/admin'
 import { logout } from '../api/logout'
 import { SessionEndedError } from '../api/sessionEnded'
+import AdminAccountEdit from '../components/AdminAccountEdit'
 import AdminClassList from '../components/AdminClassList'
 import GuestRuns from '../components/GuestRuns'
 import { LANGUAGES } from '../utils/languages'
+import ClassReportPage from './ClassReportPage'
 
 const NEW_ADMIN_FIELDS = [
   ['first_name', 'First name', 'text'], ['last_name', 'Last name', 'text'], ['username', 'Username', 'text'],
@@ -18,11 +21,15 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [approvedTeachers, setApprovedTeachers] = useState<{ email: string }[] | null>(null)
+  const [approvalsError, setApprovalsError] = useState('')
+  const [approvalsRevision, setApprovalsRevision] = useState(0)
   const [admins, setAdmins] = useState<AdminAccount[]>([])
   const [adminListStatus, setAdminListStatus] = useState('Loading admin accounts…')
   const [classes, setClasses] = useState<AdminClass[] | null>(null)
   const [classesError, setClassesError] = useState('')
   const [selectedClassId, setSelectedClassId] = useState('')
+  const [reportFor, setReportFor] = useState<AdminClass | null>(null)
   const inFlight = useRef(false)
   const active = useRef(true)
   const latestClassLoad = useRef(0)
@@ -45,6 +52,25 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     })
     return () => { current = false }
   }, [onLogout])
+
+  useEffect(() => {
+    let current = true
+    getApprovedTeachers().then((teachers) => {
+      if (current) setApprovedTeachers(teachers)
+    }).catch((err) => {
+      if (!current) return
+      if (err instanceof SessionEndedError) onLogout()
+      else setApprovalsError((err as Error).message)
+    })
+    return () => { current = false }
+  }, [approvalsRevision, onLogout])
+
+  function refreshApprovals() {
+    if (!active.current) return
+    setApprovedTeachers(null)
+    setApprovalsError('')
+    setApprovalsRevision((revision) => revision + 1)
+  }
 
   async function loadClasses() {
     const requestId = ++latestClassLoad.current
@@ -103,6 +129,12 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       await createClassForTeacher(String(data.get('name')), String(data.get('languageCode')), String(data.get('email')))
       await loadClasses()
     }, 'Class created for the assigned teacher.', form)
+  function submitApprovalRemoval(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const email = new FormData(form).get('approvedEmail')
+    if (typeof email !== 'string' || !email) return
+    void run(() => removeApprovedTeacher(email).finally(refreshApprovals), 'Teacher email removed from the approval list.', form)
   }
 
   function submitDeletion(event: FormEvent<HTMLFormElement>) {
@@ -139,6 +171,10 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       `${label} ${archived ? 'archived' : 'un-archived'}.`)
   }
 
+  if (reportFor) {
+    return <ClassReportPage classroom={reportFor} role="admin" onBack={() => setReportFor(null)} onSessionEnded={onLogout} />
+  }
+
   return (
     <main>
       <h1>Admin dashboard</h1>
@@ -165,6 +201,22 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           </label></p>
           <label>Assigned teacher email <input name="email" type="email" required /></label>{' '}
           <button type="submit">Create class</button>
+      <form onSubmit={submitApprovalRemoval}>
+        <fieldset disabled={busy}>
+          <legend>Approved teacher emails</legend>
+          {approvalsError ? <p role="alert">{approvalsError}{' '}
+            <button type="button" onClick={refreshApprovals}>Retry</button>
+          </p> : approvedTeachers === null ? <p role="status">Loading approved teacher emails…</p>
+            : approvedTeachers.length === 0 ? <p>No approved teacher emails.</p>
+              : <>
+                <label>Approved email{' '}
+                  <select name="approvedEmail" defaultValue="" required>
+                    <option value="">Choose an email</option>
+                    {approvedTeachers.map(({ email }) => <option key={email} value={email}>{email}</option>)}
+                  </select>
+                </label>{' '}
+                <button type="submit">Remove approval</button>
+              </>}
         </fieldset>
       </form>
       <form onSubmit={(event) => submit(event, true)}>
@@ -182,8 +234,9 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
         </fieldset>
       </form>
       <AdminClassList classes={classes} error={classesError} disabled={busy}
-        selectedId={selectedClassId} onSelect={setSelectedClassId} onArchive={archive} />
+        selectedId={selectedClassId} onSelect={setSelectedClassId} onViewReport={setReportFor} onArchive={archive} />
       <GuestRuns onSessionEnded={onLogout} />
+      <AdminAccountEdit disabled={busy} onSaved={loadClasses} onSessionEnded={onLogout} />
       <form onSubmit={submitNewAdmin}>
         <fieldset disabled={busy}>
           <legend>Add an admin account</legend>

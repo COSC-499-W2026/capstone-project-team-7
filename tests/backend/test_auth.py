@@ -20,10 +20,14 @@ HASHED = hash_password(PASSWORD)
 class FakeConnection:
     """Stands in for get_connection(); returns `user` for the lookup and records session inserts and deletes."""
 
-    def __init__(self, user):
+    def __init__(self, user, wait=0):
         self.user = user
+        self.wait = wait
         self.sessions = []
         self.deleted = []
+        self.failures = []
+        self.cleared = []
+        self.query = ""
 
     def __call__(self):
         return self
@@ -35,13 +39,20 @@ class FakeConnection:
         pass
 
     def execute(self, query, params):
+        self.query = query
         if query.startswith("INSERT INTO sessions"):
             self.sessions.append(params)
         elif query.startswith("DELETE FROM sessions"):
             self.deleted.append(params)
+        elif query.startswith("INSERT INTO login_failures"):
+            self.failures.append(params[0])
+        elif query.startswith("DELETE FROM login_failures WHERE email_hash"):
+            self.cleared.append(params[0])
         return self
 
     def fetchone(self):
+        if self.query.startswith("SELECT CEIL"):
+            return {"seconds": self.wait} if self.wait else None
         return self.user
 
 
