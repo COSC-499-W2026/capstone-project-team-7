@@ -61,6 +61,40 @@ export function setArchived(kind: ArchiveKind, id: string, archived: boolean) {
   return adminRequest(`/${kind}/${encodeURIComponent(id)}/${archived ? 'archive' : 'unarchive'}`, 'POST')
 }
 
+export interface AccountNames {
+  first_name: string
+  last_name: string
+  username: string
+}
+
+export interface EditableAccount extends AccountNames {
+  id: string
+  role: 'student' | 'teacher'
+}
+
+export async function getEditableAccounts(): Promise<EditableAccount[]> {
+  const res = await apiRequest('/api/admin/accounts', undefined, {
+    fallback: 'Could not load accounts, please try again',
+    statuses: { 403: 'Admin access required' },
+  })
+  return res.json() as Promise<EditableAccount[]>
+}
+
+export async function updateAccount(id: string, changes: Partial<AccountNames>): Promise<EditableAccount> {
+  const res = await apiRequest(`/api/admin/accounts/${encodeURIComponent(id)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
+  }, {
+    fallback: 'Could not update the account, please try again',
+    statuses: {
+      403: 'Admin access required',
+      422: 'Enter a first name, last name, and username of up to 50 characters',
+      503: 'Could not update the account, please try again',
+    },
+    useDetail: true,
+  })
+  return res.json() as Promise<EditableAccount>
+}
+
 export interface AdminAccount {
   id: string
   email: string

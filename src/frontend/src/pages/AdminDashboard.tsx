@@ -5,6 +5,7 @@ import {
 } from '../api/admin'
 import { logout } from '../api/logout'
 import { SessionEndedError } from '../api/sessionEnded'
+import AdminAccountEdit from '../components/AdminAccountEdit'
 import AdminClassList from '../components/AdminClassList'
 import GuestRuns from '../components/GuestRuns'
 import ClassReportPage from './ClassReportPage'
@@ -160,6 +161,7 @@ export default function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       <AdminClassList classes={classes} error={classesError} disabled={busy}
         selectedId={selectedClassId} onSelect={setSelectedClassId} onViewReport={setReportFor} onArchive={archive} />
       <GuestRuns onSessionEnded={onLogout} />
+      <AdminAccountEdit disabled={busy} onSaved={loadClasses} onSessionEnded={onLogout} />
       <form onSubmit={submitNewAdmin}>
         <fieldset disabled={busy}>
           <legend>Add an admin account</legend>
