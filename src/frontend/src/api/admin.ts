@@ -13,19 +13,48 @@ const ADMIN_ERRORS: RequestErrors = {
   useDetail: true,
 }
 
-async function adminRequest(path: string, method: string, body?: object): Promise<void> {
+async function adminRequest(path: string, method: string, body?: object, validationMessage?: string): Promise<void> {
   const options = body ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method }
-  await apiRequest(`/api/admin${path}`, options, ADMIN_ERRORS)
+  const errors = validationMessage
+    ? { ...ADMIN_ERRORS, statuses: { ...ADMIN_ERRORS.statuses, 422: validationMessage } }
+    : ADMIN_ERRORS
+  await apiRequest(`/api/admin${path}`, options, errors)
 }
 
 export function approveTeacher(email: string) {
   return adminRequest('/approved-teachers', 'POST', { email: email.trim().toLowerCase() })
 }
 
+export async function getApprovedTeachers(): Promise<{ email: string }[]> {
+  const res = await apiRequest('/api/admin/approved-teachers', undefined, {
+    fallback: 'Could not load approved teacher emails, please try again',
+    statuses: { 403: 'Admin access required' },
+  })
+  return res.json()
+}
+
+export async function removeApprovedTeacher(email: string): Promise<void> {
+  const query = new URLSearchParams({ email: email.trim().toLowerCase() })
+  await apiRequest(`/api/admin/approved-teachers?${query}`, { method: 'DELETE' }, {
+    fallback: 'Could not remove teacher approval, please try again',
+    statuses: {
+      403: 'Admin access required',
+      404: 'Teacher email is no longer on the approval list',
+      422: 'Choose a valid teacher email',
+    },
+  })
+}
+
 export function reassignClass(classId: string, email: string) {
   return adminRequest(`/classes/${encodeURIComponent(classId.trim())}/teacher`, 'PATCH', {
     teacher_email: email.trim().toLowerCase(),
   })
+}
+
+export function createClassForTeacher(name: string, languageCode: string, email: string) {
+  return adminRequest('/classes', 'POST', {
+    name: name.trim(), language_code: languageCode, teacher_email: email.trim().toLowerCase(),
+  }, 'Enter a class name, supported language, and valid teacher email')
 }
 
 export interface AdminStudent {
@@ -59,6 +88,40 @@ export type ArchiveKind = 'classes' | 'students' | 'teachers'
 
 export function setArchived(kind: ArchiveKind, id: string, archived: boolean) {
   return adminRequest(`/${kind}/${encodeURIComponent(id)}/${archived ? 'archive' : 'unarchive'}`, 'POST')
+}
+
+export interface AccountNames {
+  first_name: string
+  last_name: string
+  username: string
+}
+
+export interface EditableAccount extends AccountNames {
+  id: string
+  role: 'student' | 'teacher'
+}
+
+export async function getEditableAccounts(): Promise<EditableAccount[]> {
+  const res = await apiRequest('/api/admin/accounts', undefined, {
+    fallback: 'Could not load accounts, please try again',
+    statuses: { 403: 'Admin access required' },
+  })
+  return res.json() as Promise<EditableAccount[]>
+}
+
+export async function updateAccount(id: string, changes: Partial<AccountNames>): Promise<EditableAccount> {
+  const res = await apiRequest(`/api/admin/accounts/${encodeURIComponent(id)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
+  }, {
+    fallback: 'Could not update the account, please try again',
+    statuses: {
+      403: 'Admin access required',
+      422: 'Enter a first name, last name, and username of up to 50 characters',
+      503: 'Could not update the account, please try again',
+    },
+    useDetail: true,
+  })
+  return res.json() as Promise<EditableAccount>
 }
 
 export interface AdminAccount {

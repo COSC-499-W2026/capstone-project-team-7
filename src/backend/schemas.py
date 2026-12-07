@@ -1,13 +1,27 @@
-"""Request validation for student signup; persistence belongs to the service."""
+"""Request validation for student signup and account profile edits."""
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator
 
 from utils.passwords import validate_password
 
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Username = Annotated[RequiredText, Field(max_length=50)]
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    first_name: RequiredText | None = None
+    last_name: RequiredText | None = None
+    username: Username | None = None
+
+    @model_validator(mode="after")
+    def validate_changes(self):
+        if not self.model_fields_set or any(getattr(self, field) is None for field in self.model_fields_set):
+            raise ValueError("Provide at least one name or username and omit fields you want to keep")
+        return self
 
 
 class StudentSignupRequest(BaseModel):

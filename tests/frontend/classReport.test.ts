@@ -116,3 +116,74 @@ test('the Download CSV button asks the CSV endpoint for the file', async () => {
   expect(fetchMock).toHaveBeenCalledWith('/api/teacher/classes/c1/report.csv', undefined)
   expect(filename).toBe('French-101-report-2026-11-25.csv')
 })
+
+test.each([
+  { classId: 'current-class', report: REPORT },
+  { classId: 'archived-class', report: { ...REPORT, students: [] } },
+])('loads the admin report for $classId', async ({ classId, report }) => {
+  const fetchMock = fakeBackend(200, report)
+
+  await expect(getClassReport(classId, 'admin')).resolves.toEqual(report)
+
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`/api/admin/classes/${classId}/report`, undefined)
+})
+
+test.each([
+  { classId: 'current-class', filename: 'French-101-report.csv' },
+  { classId: 'archived-class', filename: 'Old-Spanish-report.csv' },
+])('exports the admin report for $classId', async ({ classId, filename }) => {
+  const fetchMock = fakeBackend(200, {}, { 'Content-Disposition': `attachment; filename="${filename}"` })
+
+  const { file, filename: downloadedName } = await getClassReportCsv(classId, 'admin')
+
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`/api/admin/classes/${classId}/report.csv`, undefined)
+  expect(downloadedName).toBe(filename)
+  expect(await file.text()).toBe('csv')
+})
+
+test('the admin CSV uses a fallback filename when no filename is provided', async () => {
+  fakeBackend(200)
+  await expect(getClassReportCsv('c1', 'admin')).resolves.toMatchObject({ filename: 'class-report.csv' })
+})
+
+test.each([
+  { request: getClassReport, path: 'report' },
+  { request: getClassReportCsv, path: 'report.csv' },
+])('encodes the class ID in the admin $path URL', async ({ request, path }) => {
+  const fetchMock = fakeBackend(200, REPORT)
+  await request('a/b #?', 'admin')
+  expect(fetchMock).toHaveBeenCalledWith(`/api/admin/classes/a%2Fb%20%23%3F/${path}`, undefined)
+})
+
+test.each([
+  { request: getClassReport, path: 'report' },
+  { request: getClassReportCsv, path: 'report.csv' },
+])('the admin $path treats a 401 as an ended session', async ({ request, path }) => {
+  const fetchMock = fakeBackend(401)
+  await expect(request('c1', 'admin')).rejects.toThrow(SessionEndedError)
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`/api/admin/classes/c1/${path}`, undefined)
+})
+
+test.each([
+  { status: 403, message: 'Admin access required' },
+  { status: 404, message: 'Class not found' },
+  { status: 503, message: 'Could not load the report, please try again' },
+])('admin report and CSV explain a $status response', async ({ status, message }) => {
+  fakeBackend(status)
+
+  await expect(getClassReport('c1', 'admin')).rejects.toThrow(message)
+  await expect(getClassReportCsv('c1', 'admin')).rejects.toThrow(message)
+})
+
+test('an admin can go back while a report is loading or after it fails', () => {
+  const onBack = vi.fn()
+  const loading = { ...PROPS, report: null, onBack }
+  const failed = { ...loading, error: 'Class not found' }
+
+  expect(render(loading)).toContain('Loading report...')
+  expect(render(failed)).toContain('role="alert">Class not found')
+  expect(render(failed)).not.toContain('Download CSV')
+  findButton(loading, 'Back').props.onClick()
+  findButton(failed, 'Back').props.onClick()
+  expect(onBack).toHaveBeenCalledTimes(2)
+})

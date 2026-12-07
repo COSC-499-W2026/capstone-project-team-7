@@ -53,6 +53,39 @@ def test_admin_approval_enables_signup(signup_database, client):
     assert client.post(URL, json={"email": "TEACHER@example.com"}).status_code == 409
 
 
+def test_admin_lists_and_removes_approved_emails(signup_database, client):
+    session(client)
+    assert client.get(URL).json() == []
+    for email in ("z@example.com", "teacher+test@example.com"):
+        assert client.post(URL, json={"email": email}).status_code == 201
+
+    response = client.get(URL)
+    assert response.status_code == 200
+    assert response.json() == [{"email": "teacher+test@example.com"}, {"email": "z@example.com"}]
+    response = client.delete(URL, params={"email": " Teacher+Test@Example.com "})
+    assert response.status_code == 204
+    assert response.content == b""
+    assert client.get(URL).json() == [{"email": "z@example.com"}]
+    assert client.delete(URL, params={"email": "teacher+test@example.com"}).status_code == 404
+    assert client.post("/api/auth/teacher/signup", json={
+        "email": "teacher+test@example.com", "username": "teacher", "password": "password123",
+        "first_name": "Test", "last_name": "Teacher",
+    }).status_code == 403
+
+
+def test_removing_approval_preserves_registered_teacher(signup_database, client):
+    session(client)
+    email = "teacher@example.com"
+    assert client.post(URL, json={"email": email}).status_code == 201
+    teacher = client.post("/api/auth/teacher/signup", json={
+        "email": email, "username": "teacher", "password": "password123",
+        "first_name": "Test", "last_name": "Teacher",
+    })
+    assert teacher.status_code == 201
+    assert client.delete(URL, params={"email": email}).status_code == 204
+    assert client.post("/api/auth/login", json={"email": email, "password": "password123"}).status_code == 200
+
+
 @pytest.mark.parametrize("role,expired,status", [
     ("teacher", False, 403), ("student", False, 403),
     (None, False, 401), ("admin", True, 401),
@@ -65,6 +98,30 @@ def test_rejected_requests_do_not_approve(signup_database, client, role, expired
     assert client.post(URL, json={"email": "teacher@example.com"}).status_code == status
     with get_connection() as db:
         assert db.execute("SELECT count(*) AS n FROM authorized_teacher_emails").fetchone()["n"] == 0
+
+
+@pytest.mark.parametrize("user,status", [(None, 401), ({"role": "teacher"}, 403), ({"role": "student"}, 403)])
+def test_only_admins_can_list_or_remove_approvals(monkeypatch, client, user, status):
+    if user:
+        app.dependency_overrides[auth.current_user] = lambda: user
+
+    def unexpected():
+        pytest.fail("Unauthorized requests should not reach the approval database")
+
+    monkeypatch.setattr(teacher_approval, "get_connection", unexpected)
+    assert client.get(URL).status_code == status
+    assert client.delete(URL, params={"email": "teacher@example.com"}).status_code == status
+
+
+@pytest.mark.parametrize("params", [{}, {"email": "invalid"}])
+def test_remove_requires_valid_email(monkeypatch, client, params):
+    app.dependency_overrides[auth.current_user] = lambda: {"role": "admin"}
+
+    def unexpected():
+        pytest.fail("Invalid input should not open a connection")
+
+    monkeypatch.setattr(teacher_approval, "get_connection", unexpected)
+    assert client.delete(URL, params=params).status_code == 422
 
 
 def test_missing_session_does_not_open_database(monkeypatch, client):
@@ -97,11 +154,16 @@ def test_database_failure_is_safe(monkeypatch, client):
     assert response.json() == {"detail": "Database unavailable"}
 
 
-def test_approval_insert_failure_is_safe(monkeypatch, client):
+@pytest.mark.parametrize("method,kwargs", [
+    ("POST", {"json": {"email": "teacher@example.com"}}),
+    ("GET", {}),
+    ("DELETE", {"params": {"email": "teacher@example.com"}}),
+])
+def test_approval_database_operation_failure_is_safe(monkeypatch, client, method, kwargs):
     def unavailable():
         raise psycopg.OperationalError("private connection details")
     app.dependency_overrides[auth.current_user] = lambda: {"role": "admin"}
     monkeypatch.setattr(teacher_approval, "get_connection", unavailable)
-    response = client.post(URL, json={"email": "teacher@example.com"})
+    response = client.request(method, URL, **kwargs)
     assert response.status_code == 503
     assert response.json() == {"detail": "Database unavailable"}

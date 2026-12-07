@@ -7,10 +7,11 @@ interface Props {
   disabled: boolean
   selectedId: string
   onSelect: (classId: string) => void
+  onViewReport: (classroom: AdminClass) => void
   onArchive: (kind: ArchiveKind, id: string, archive: boolean, label: string) => void
 }
 
-export default function AdminClassList({ classes, error, disabled, selectedId, onSelect, onArchive }: Props) {
+export default function AdminClassList({ classes, error, disabled, selectedId, onSelect, onViewReport, onArchive }: Props) {
   const classroom = classes?.find((item) => item.id === selectedId)
 
   // The "Archived" label and the Archive or Un-archive button shown after each class, teacher and student.
@@ -49,7 +50,10 @@ export default function AdminClassList({ classes, error, disabled, selectedId, o
               {classes.map((item) => <option key={item.id} value={item.id}>{item.name}{item.archived_at && ' (archived)'}</option>)}
             </select>
           </p>
-          {classroom && details(classroom)}
+          {classroom && <>
+            <p><button type="button" disabled={disabled} onClick={() => onViewReport(classroom)}>View report</button></p>
+            {details(classroom)}
+          </>}
         </>}
     </section>
   )

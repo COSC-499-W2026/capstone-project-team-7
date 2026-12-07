@@ -2,10 +2,9 @@
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, model_validator
 
 from database import get_connection
-from schemas import RequiredText, Username
+from schemas import ProfileUpdate
 from student_enrollment import require_student
 
 router = APIRouter(prefix="/api/student/profile", tags=["student"])
@@ -43,20 +42,6 @@ def profile(user=Depends(require_student)):
                     "languages": languages, "profile_icon": account["equipped_icon_id"]}
     except (psycopg.Error, RuntimeError):
         raise HTTPException(status_code=503, detail="Database unavailable") from None
-
-
-class ProfileUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    first_name: RequiredText | None = None
-    last_name: RequiredText | None = None
-    username: Username | None = None
-
-    @model_validator(mode="after")
-    def validate_changes(self):
-        if not self.model_fields_set or any(getattr(self, field) is None for field in self.model_fields_set):
-            raise ValueError("Provide at least one name or username and omit fields you want to keep")
-        return self
 
 
 @router.patch("", summary="Update your name or username")

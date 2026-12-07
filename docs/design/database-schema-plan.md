@@ -13,7 +13,7 @@ with backend-managed authentication.
   and username, first/last name, role and a required `password TEXT NOT NULL` field.
 - `password` stores only an encoded, salted password hash, never the submitted password.
   Every role uses this same required field; no Firebase UID is needed.
-- Student details include a unique student number; teacher details support teacher-owned classes.
+- Student details no longer include a student number (optional and cleared by migration 024); teacher details support teacher-owned classes.
 - A teacher signup allowlist, language catalog, classes and enrollments cover the proposal's
   authorized teacher signup and roster requirements. Prevent duplicate enrollment and invalid roles.
 - A versioned migration command and focused PostgreSQL constraint tests accompany the schema.
