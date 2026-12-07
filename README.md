@@ -302,6 +302,16 @@ Run `python -m pytest tests/backend/test_class_enrollment.py -v` with `TEST_DATA
 A class with no students returns `[]`. Same auth rules. Errors: 404 `"Class not found"` (missing or another teacher's class), 422 invalid UUID, 503 database failure.
 Run `python -m pytest tests/backend/test_class_roster.py -v` with `TEST_DATABASE_URL` set.
 
+### Admin class report API
+
+Admins can read reports for any class, including archived classes, using their session cookie.
+
+- `GET /api/admin/classes/{class_id}/report` returns the same `students` and `hardest_levels` data as the teacher report.
+- `GET /api/admin/classes/{class_id}/report.csv` downloads the same data as a CSV named after the class and dated in UBCO's time zone.
+
+Missing or invalid sessions return 401, non-admins get 403, unknown classes get 404, invalid class UUIDs get 422, and database failures get 503.
+Run `python -m pytest tests/backend/test_admin_class_report.py -v` with `TEST_DATABASE_URL` set.
+
 ### Student class join API
 
 After login, a student can `POST /api/student/classes/join` with `{"class_code": "ABC123DEF456"}` to enrol themselves; the code is trimmed and uppercased.

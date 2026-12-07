@@ -1,4 +1,4 @@
-"""Admin: list every class, and archive or un-archive one. Archiving changes nothing else, so un-archiving restores it."""
+"""Admin class roster, progress reports, and archiving."""
 
 from uuid import UUID
 
@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from admin import database_unavailable, require_admin
 from database import get_connection
+from teacher_report import build_class_report, class_report_csv_response
 
 router = APIRouter(prefix="/api/admin/classes", tags=["admin"], dependencies=[Depends(require_admin)])
 TEACHER_FIELDS = ("id", "first_name", "last_name", "email", "archived_at", "archived_by")
@@ -37,6 +38,37 @@ def list_classes():
         classroom["teacher"] = {field: classroom.pop("teacher_" + field) for field in TEACHER_FIELDS}
         classroom["students"] = students.get(classroom["id"], [])
     return classes
+
+
+def report_classroom(connection, class_id):
+    # Reports remain available after a class is archived.
+    classroom = connection.execute(
+        "SELECT name, language_code FROM classes WHERE id = %s",
+        (class_id,),
+    ).fetchone()
+    if classroom is None:
+        raise HTTPException(status_code=404, detail="Class not found")
+    return classroom
+
+
+@router.get("/{class_id}/report", summary="Read the progress report for any class")
+def class_report(class_id: UUID):
+    try:
+        with get_connection() as connection:
+            classroom = report_classroom(connection, class_id)
+            return build_class_report(connection, class_id, classroom["language_code"])
+    except (psycopg.Error, RuntimeError):
+        raise database_unavailable() from None
+
+
+@router.get("/{class_id}/report.csv", summary="Download the progress report for any class as CSV")
+def class_report_csv(class_id: UUID):
+    try:
+        with get_connection() as connection:
+            classroom = report_classroom(connection, class_id)
+            return class_report_csv_response(connection, class_id, classroom)
+    except (psycopg.Error, RuntimeError):
+        raise database_unavailable() from None
 
 
 def locked_class(connection, class_id):
