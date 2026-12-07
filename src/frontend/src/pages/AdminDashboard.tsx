@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  approveTeacher, createAdmin, deleteAdmin, getAllClasses, getApprovedTeachers, getOtherAdmins, reassignClass,
+  approveTeacher, createAdmin, createClassForTeacher, deleteAdmin, getAllClasses, getApprovedTeachers, getOtherAdmins, reassignClass,
   removeApprovedTeacher, setArchived,
   type AdminAccount, type AdminClass, type ArchiveKind, type NewAdmin,
 } from '../api/admin'
