@@ -25,6 +25,8 @@ def empty_database(monkeypatch):
     schema = "test_" + uuid4().hex
     conninfo = make_conninfo(url, options=f"-c search_path={schema}")
     monkeypatch.setenv("DATABASE_URL", conninfo)
+    # Clip generation needs internet and writes real files; it has its own tests.
+    monkeypatch.setattr(startup, "generate_missing_clips", lambda: None)
     with psycopg.connect(url, autocommit=True, connect_timeout=5) as setup:
         setup.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
         try:
@@ -96,6 +98,7 @@ def test_existing_admin_is_reported_not_recreated(monkeypatch):
 
 
 def test_a_failing_step_stops_startup(monkeypatch):
+    monkeypatch.setattr(startup, "generate_missing_clips", lambda: pytest.fail("must not run"))
     monkeypatch.setattr(startup, "run_migrations", lambda: [])
     monkeypatch.setattr(startup, "get_connection", lambda: nullcontext(object()))
 
@@ -111,3 +114,37 @@ def test_unreachable_database_stops_startup(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none")
     with pytest.raises(psycopg.OperationalError):
         startup.main()
+
+
+def test_missing_clips_are_made_without_regenerating_existing_ones(monkeypatch, capsys):
+    calls = []
+
+    async def fake_generate(**options):
+        calls.append(options)
+
+    monkeypatch.setattr(startup, "generate_audio", fake_generate)
+    startup.generate_missing_clips()
+    assert calls == [{"skip_existing": True}]
+    assert "Clue clips are ready." in capsys.readouterr().out
+
+
+def test_no_internet_warns_and_does_not_stop_startup(monkeypatch, capsys):
+    async def offline(**options):
+        raise ConnectionError("No internet")
+
+    monkeypatch.setattr(startup, "generate_audio", offline)
+    startup.generate_missing_clips()
+    assert "Warning: could not make the missing clue clips (No internet)" in capsys.readouterr().out
+
+
+def test_startup_finishes_when_clip_generation_fails(monkeypatch):
+    monkeypatch.setattr(startup, "run_migrations", lambda: [])
+    monkeypatch.setattr(startup, "get_connection", lambda: nullcontext(object()))
+    monkeypatch.setattr(startup, "seed_demo_data", lambda connection: None)
+    monkeypatch.setattr(startup, "seed_admin_from_env", lambda connection: None)
+
+    async def offline(**options):
+        raise ConnectionError("No internet")
+
+    monkeypatch.setattr(startup, "generate_audio", offline)
+    startup.main()

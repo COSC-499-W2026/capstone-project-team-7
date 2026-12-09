@@ -23,7 +23,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
-      start_period: 5s
+      # The first start makes missing clue clips, which takes longer than the app itself.
+      start_period: 180s
   db:
     image: postgres:17
     environment:

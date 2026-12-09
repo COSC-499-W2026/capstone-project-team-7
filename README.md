@@ -90,6 +90,36 @@ The larger Level 1 processes are broken down further in their own diagrams:
 
 The badges, profile icons and mockups are original art made with Claude (an AI assistant by Anthropic), based on our team's ideas and feedback. No icon libraries, clip art or outside images were used, and all fonts are from Google Fonts under the SIL Open Font License. See [design assets](docs/design/design-assets.md) for where each asset came from and its license.
 
+## Run with Docker
+
+Install Docker Desktop and start it. Then, from the repository root:
+
+| | Mac / Linux | Windows (Command Prompt) | Windows (PowerShell) |
+|---|---|---|---|
+| Copy the settings | `cp .env.example .env` | `copy .env.example .env` | `Copy-Item .env.example .env` |
+
+```sh
+docker compose up --build
+```
+
+Open http://localhost:5173 when the logs show the backend is running. The first start takes several minutes
+because the image installs the OCR packages. Later starts are quick.
+
+On every start the backend (`src/backend/startup.py`) runs the database migrations, adds the 11 demo locations with
+their GPS targets, creates the admin account, and makes any missing clue clips. Nothing is duplicated on a restart.
+
+- **Admin login:** `admin@demo.lit` with `adminDemo2026`. These come from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`;
+  change them for any shared use, or leave one blank to skip creating the admin. The admin can approve teacher emails
+  from the admin dashboard, and an approved teacher can then sign up.
+- **Internet on the first start:** Basic clips are in the repository. Advanced and Expert clips are made on the first start
+  with `edge-tts`, an online speech service, and are saved in `src/backend/audio` so they are not made again. Without internet
+  the app still starts, a warning appears in the backend logs, and only Basic works. Restart with internet to make the rest.
+  The first photo check also downloads the OCR models, so it needs internet once.
+- **Playing away from campus:** the GPS check compares your location with the room. In Chrome, open DevTools, More tools,
+  Sensors, and set a custom location to `49.94072817380431, -119.39550274685362`, which is The Commons (all COM rooms).
+  See "GPS validation for game answers" below.
+- **Stop:** `docker compose down`. To start again from an empty database, run `docker compose down -v` first.
+
 ## Run the Backend and PostgreSQL Locally
 
 Install Python 3.13 and Docker Desktop, and start Docker Desktop. From the repository root:
@@ -540,7 +570,7 @@ The replacement must have a GPS target and audio for the hunt’s language and d
 The hunt keeps its current position, elapsed time, and points. Attempts and clue listens reset for the replacement, so they are not attributed to the wrong location. If no unused stop is available,
 the current clue stays in place. A five-stop hunt needs a sixth playable location to test skipping.
 
-After running migrations, add the 5 demo locations and their French clues (safe to run again):
+Docker adds the demo locations on startup. Outside Docker, after running migrations, add the 11 demo locations and their French clues (safe to run again):
 
 ```sh
 docker compose exec backend python -m utils.seed_locations   # or: cd src/backend && python -m utils.seed_locations
@@ -549,7 +579,8 @@ docker compose exec backend python -m utils.seed_locations   # or: cd src/backen
 The French audio clues live in `src/backend/audio/fr/`, named by building and room (e.g. `COM-316.mp3`).
 Docker bind-mounts that folder into the backend at `/app/audio` (`AUDIO_DIR` in `compose.yaml`), so the clips are not built into the image.
 Adding or replacing a file there plays straight away, with no rebuild. Outside Docker, set `AUDIO_DIR` to use another folder.
-To remake them: `pip install edge-tts`, then `cd src/backend && python -m utils.generate_audio`.
+Basic clips are committed; Advanced and Expert clips are git-ignored and made on startup when missing (see "Run with Docker").
+To remake them all: `pip install edge-tts`, then `cd src/backend && python -m utils.generate_audio`.
 The French demo generator reads the scripts from `src/backend/utils/seed_locations.py`.
 Basic speaks the room number, Advanced gives directions followed by that number,
 and Expert tells a room-specific story with details players can use to infer the room.
