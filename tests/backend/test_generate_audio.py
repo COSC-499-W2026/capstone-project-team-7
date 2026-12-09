@@ -9,7 +9,7 @@ from utils.seed_locations import LOCATIONS
 
 def test_every_demo_location_gets_its_own_file():
     names = {audio_filename(location) for location in LOCATIONS}
-    assert len(names) == 5
+    assert len(names) == len(LOCATIONS)
 
 
 def test_generates_distinct_clips_with_each_levels_content(monkeypatch, tmp_path):
