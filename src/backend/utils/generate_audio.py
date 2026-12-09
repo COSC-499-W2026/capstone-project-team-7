@@ -1,9 +1,8 @@
 """Make French demo audio for all difficulties: cd src/backend && python -m utils.generate_audio.
 
-Needs the edge-tts package on your computer (pip install edge-tts). It's only used to make the
-files once, so it isn't in requirements.txt. Files are saved in the audio folder (see audio_storage),
-which the backend plays to students through the game API so the file names (which contain room numbers)
-stay hidden.
+Needs internet (edge-tts uses an online speech service). The backend runs this on startup for any
+missing clips. Files are saved in the audio folder (see audio_storage), which the backend plays to
+students through the game API so the file names (which contain room numbers) stay hidden.
 """
 
 import asyncio
@@ -19,11 +18,19 @@ VOICE = "fr-FR-DeniseNeural"
 async def make_audio(text, path):
     import edge_tts  # imported here so tests can run without it installed
 
-    await edge_tts.Communicate(text, VOICE).save(str(path))
+    # Write beside the clip and rename when done, so a failure or a stopped container never leaves a
+    # half-written file that the game would treat as a playable clip.
+    partial = path.with_name(path.name + ".part")
+    try:
+        await edge_tts.Communicate(text, VOICE).save(str(partial))
+        partial.replace(path)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
 
 
-async def generate_audio(locations=LOCATIONS):
-    """Generate a separate clip for every demo location and difficulty."""
+async def generate_audio(locations=LOCATIONS, skip_existing=False):
+    """Generate a separate clip for every demo location and difficulty; skip_existing keeps clips already made."""
     for location in locations:
         number_text, _ = location["fr"]
         scripts = {
@@ -33,6 +40,8 @@ async def generate_audio(locations=LOCATIONS):
         }
         for difficulty, text in scripts.items():
             path = audio_path("fr", location, difficulty)
+            if skip_existing and path.is_file():
+                continue
             path.parent.mkdir(parents=True, exist_ok=True)
             await make_audio(text, path)
             print(f"Saved {path}")
