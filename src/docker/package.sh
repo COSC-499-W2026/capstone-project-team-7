@@ -35,11 +35,12 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$OUT"
 cp -R src/backend/audio/fr "$OUT/src/backend/audio/"  # The made clips are git-ignored, so copy them separately.
 cp src/docker/compose.dist.yaml "$OUT/compose.override.yaml"
+cp src/docker/demo_seed.py "$OUT/demo_seed.py"
 cp .env.example "$OUT/.env"
 mv "$OUT/README.md" "$OUT/README-developers.md"
 cp src/docker/README.md "$OUT/README.md"
 
-echo "4/4 Saving the images to project-images.tar (a few GB)..."
+echo "4/4 Saving the images to project-images.tar (about 700 MB)."
 docker save -o "$OUT/project-images.tar" $IMAGES
 arch=$(docker image inspect -f '{{.Architecture}}' lost-in-translation-backend:1.0)
 

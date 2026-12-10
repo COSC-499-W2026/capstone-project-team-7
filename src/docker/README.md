@@ -17,7 +17,8 @@ Everything runs inside Docker, so you do not need to install Python, Node.js or 
 ## 2. Extract the ZIP
 
 Right-click `lost-in-translation.zip` and choose **Extract All** (Windows) or double-click it (Mac).
-You get a folder called `lost-in-translation`.
+You get a folder called `lost-in-translation`. On Windows it is inside another `lost-in-translation` folder:
+use the inner one, which has `README.md` and `compose.yaml` in it.
 
 ## 3. Open a terminal in that folder
 
@@ -28,7 +29,7 @@ You get a folder called `lost-in-translation`.
 
 Run every command below in this terminal.
 
-## 4. Load the images (once, about 1 to 3 minutes)
+## 4. Load the images (once, about 2 to 5 minutes)
 
 ```
 docker load -i project-images.tar
@@ -53,6 +54,33 @@ The settings file (`.env`) already has working demo values, so you don't need to
 - **Teacher:** after the admin approves an email, sign up as a teacher with that email, create a class and
   assign a hunt.
 - **Student:** sign up as a student, then start a game (Basic, Advanced or Expert) and play the clue.
+
+**Optional: add demo data.** The app starts with only the admin account. To add demo teachers, classes,
+students and played games (so the dashboards, reports and leaderboards have something to show), run this once
+in the terminal from step 3, while the app is running:
+
+```
+docker compose exec -T backend python - < demo_seed.py
+```
+
+Running it again adds nothing. Every demo account's password is `DemoPass2026!`.
+
+| Account | Role | What to look at |
+|---|---|---|
+| `claire.dubois@demo.lit` | Teacher | FREN 101 and FREN 102: class reports, hunts, leaderboard, CSV export |
+| `marc.tremblay@demo.lit` | Teacher | FREN 201 - Conversation, with an Expert hunt |
+| `emma.chen@demo.lit` | Student | A top student: finished hunts, badges, bought profile icons |
+| `sophie.lambert@demo.lit` | Student | Another top student, in FREN 101 and FREN 201 |
+| `liam.patel@demo.lit` | Student | An average student in FREN 101 and FREN 102 |
+| `noah.kim@demo.lit` | Student | A struggling student: slow games, retries and a quit game |
+| `olivia.brown@demo.lit` | Student | Has a game still in progress |
+| `ava.nguyen@demo.lit` | Student | Enrolled but has not played yet |
+| `ethan.wilson@demo.lit` | Student | Plays mostly Expert games |
+| `lucas.martin@demo.lit` | Student | Removed from FREN 101; his past games still show in its report |
+| `mia.garcia@demo.lit` | Student | Archived by the admin, so she cannot log in |
+| `sofia.rossi@demo.lit` | Teacher | Archived with her class (FREN 100), so she cannot log in |
+
+The admin (`admin@demo.lit`) can see and manage all of these accounts and classes.
 
 **Playing away from campus:** the game checks that you are standing at the room. To pretend you are in
 The Commons, open Chrome's DevTools (F12, or Cmd+Option+I on Mac), click the three dots, then **More tools**,
