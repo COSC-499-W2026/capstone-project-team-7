@@ -1,0 +1,16 @@
+# Distribution settings, saved as compose.override.yaml in the submission folder.
+# Docker Compose merges that file into compose.yaml automatically, so `docker compose up -d` uses it.
+# Named images let `docker compose up -d` run images loaded with `docker load` instead of rebuilding them.
+services:
+  backend:
+    image: lost-in-translation-backend:1.0
+
+  frontend:
+    image: lost-in-translation-frontend:1.0
+    build:
+      target: production
+    # nginx serves the built site on port 80 and forwards /api to the backend (src/frontend/nginx.conf).
+    ports: !override
+      - "5173:80"
+    volumes: !reset []
+    environment: !reset {}
