@@ -1,57 +1,89 @@
-## Lost In Translation!
+# Lost In Translation!
 
 [Team Contract](docs/contract/499_team7_contract.pdf)
 
-A web-based language learning scavenger hunt game that combines language listening comprehension and physical navigation.
+A web-based scavenger hunt for beginner language students at UBC Okanagan. Players listen to audio clues in the language they are learning, walk to rooms on campus, and prove they found the right one with GPS and a photo of the room number.
 
-## Project Goals
+## Contents
 
-Lost In Translation! aims to make language practice more interactive, contextual, and engaging by moving listening and vocabulary exercises beyond traditional screen-based quizzes.
+- [Overview](#overview)
+- [How the game works](#how-the-game-works)
+- [User roles](#user-roles)
+- [Tech stack](#tech-stack)
+- [System architecture](#system-architecture)
+- [Run with Docker](#run-with-docker)
+- [Run without Docker (development)](#run-without-docker-development)
+- [Deployment notes](#deployment-notes)
+- [Testing](#testing)
+- [Project structure](#project-structure)
+- [More documentation](#more-documentation)
+- [Design assets](#design-assets)
+- [Team](#team)
 
 ## Overview
 
-Lost In Translation! is designed for beginner language learners to practice recognizing numbers and simple location-based instructions in a real-world environment.
+Lost In Translation! aims to make language practice more interactive and contextual by moving listening and vocabulary exercises beyond screen-based quizzes. Students practice recognizing numbers and simple location descriptions in a real place, under mild time pressure.
 
-Players listen to audio instructions, navigate to locations, and verify their answers using GPS and image recognition.
+The game is designed for six languages: Chinese, French, German, Japanese, Korean and Spanish. Teachers choose the language of their class. The demo data that ships with the project is **French only**.
 
-The game supports:
+Main features:
 
-- Chinese
-- French
-- German
-- Japanese
-- Korean
-- Spanish
+- Student, teacher and admin accounts, with classes joined by a code
+- Language and difficulty selection (Basic, Advanced, Expert)
+- Audio clues, GPS location checks, and room-number recognition from a photo
+- Points, badges, profile icons bought with points, and class leaderboards
+- Teacher dashboards: classes, rosters, assigned hunts with due dates, and class reports
+- Teachers can add their own locations and audio clips
+- Guest play without an account, with a fastest-runs board
+- Save a game and resume it later, skip a location, and a stopwatch during the game
+- Student progress details: finished games, fastest and slowest games, and the locations that took the most listens
 
-Players can also select from multiple difficulty levels.
+## How the game works
 
-## Features
+A student starts a game by choosing a language and a difficulty level.
 
-- Student and teacher accounts
-- Language and difficulty selection
-- Audio-based location challenges
-- GPS-based location verification
-- Image recognition for room and office numbers
-- Timed game sessions
-- Pause, resume, and reset functionality
-- Points, badges, and class leaderboards
-- Student progress tracking
-- Teacher class dashboards and roster management
-- Post-game session summaries and debriefs
-- Profile customization and point redemption
+| Level | What the clue says | Points for a correct photo (1st / 2nd / 3rd or later attempt) |
+|---|---|---|
+| Basic | Only the room number, spoken | 10 / 6 / 3 |
+| Advanced | Directions followed by the room number | 20 / 12 / 6 |
+| Expert | A description or small puzzle, with no number | 30 / 18 / 9 |
 
-## Tech Stack
+1. The game picks **5 random locations** from the pool of ready locations. A location is ready when it has a clue in the chosen language, a GPS target, and an audio clip for the chosen level.
+2. The student listens to the clue (as many times as needed) and walks to the room. The app counts how often each clue is played.
+3. When the student submits an answer, the **GPS check** makes sure the phone is within the arrival radius of the room (50 metres in the demo data).
+4. The student takes a **photo of the room number**. PaddleOCR reads the building and room (for example `COM 316`) and compares it with the target. A correct match awards points; an unreadable or wrong photo awards none and can be retried.
+5. After five minutes on one clue, a hint says whether the student is close or too far.
+6. A student can **skip** a location (it is swapped for another ready one), **save** the game to resume later, or **quit** it (quitting resets that game's points to zero).
+7. After the fifth correct answer the game finishes and shows the total points and time.
 
-| Component | Technology |
+Points feed badges (a first-hunt badge, one per difficulty, and a master badge per language, plus a badge for playing every level in every language), the class leaderboard, and the store where profile icons are bought.
+
+A hunt can be **assigned by a teacher** to a class with an optional due date, and for Basic hunts limited to one building that has at least five ready locations. The demo data has seven rooms in The Commons for this.
+
+## User roles
+
+- **Students** play games, join classes with a code, and see their progress, badges, leaderboard rank and store.
+- **Teachers** create classes, manage rosters, assign hunts, add locations and audio, and see class reports. A teacher's email must be approved by an admin before the teacher can sign up.
+- **Administrators** create other admins, approve teacher emails, edit accounts, reassign classes, and archive or un-archive students, teachers and classes instead of deleting them, so teachers keep past progress.
+- **Guests** play a game without an account. They cannot earn badges or join classes.
+
+A typical demo path: log in as the admin, approve a teacher email, sign up as that teacher, create a class, sign up as a student and join with the class code, then assign and play a hunt.
+
+## Tech stack
+
+| Area | Technology |
 |---|---|
-| Frontend | React, TypeScript |
-| Backend | Python |
-| Authentication | Backend-managed email/password authentication (planned) |
-| Database | PostgreSQL 17 |
-| Frontend Testing | Vitest, React Testing Library |
-| Backend Testing | PyTest |
+| Frontend | React, TypeScript, Vite (`src/frontend`) |
+| Backend | Python, FastAPI (`src/backend`) |
+| Database | PostgreSQL 17, versioned SQL migrations (`src/backend/migrations`) |
+| Authentication | Backend-managed: bcrypt password hashes and cookie sessions stored in PostgreSQL |
+| Room-number recognition | PaddleOCR, running inside the backend |
+| Containers | Docker and Docker Compose |
+| Frontend tests | Vitest, React Testing Library |
+| Backend tests | Pytest |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) |
 
-## System Architecture
+## System architecture
 
 [View the system architecture diagram](docs/design/system_architecture.png).
 
@@ -136,51 +168,27 @@ uvicorn main:app --app-dir src/backend --reload
 Visit `http://localhost:8000/docs` for the API docs. `GET /api/health/db` checks the database connection.
 This setup starts PostgreSQL and connects the backend. Application tables and migrations are added separately.
 
-### Room-number OCR
+This is the fastest way to run everything: the database, the backend and the frontend, with no other setup.
 
-Install optional CPU OCR dependencies with
-`pip install -r src/backend/requirements-ocr.txt` in the backend environment.
-Pillow is included in the base requirements so decoding and unit tests work without the models.
-Docker installs OCR and native libraries; rebuild/restart with `docker compose up -d --build backend` before the demo.
-PaddleOCR downloads model weights on first use; that machine needs internet access
-and a writable model cache. Subsequent calls reuse one engine per Python process.
+**1. Install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/)** (Mac or Windows).
 
-`utils.ocr.extract_room_numbers(photo_bytes)` accepts JPEG/PNG photos up to 5 MiB
-and 20 million pixels. It returns distinct candidates with confidence at least 0.8.
-`UNC`, `FIP`, `COM`, `ASC`, `ART`, `CCS`, `ADM`, `SCI`, `LIB` require a space and three digits (e.g. `LIB 308`).
-Only `EME` requires four digits (e.g. `EME 0050`); leading zeros are preserved. Other building codes are rejected.
-Letters are uppercased and whitespace normalized; adjacent OCR text boxes can form one identifier.
-No readable number returns `[]`; invalid photos raise `InvalidPhoto` and runtime/model
-failures raise `OCRUnavailable`. Temporary images are deleted after processing.
-The photo verification API compares recognized identifiers with the student's current target.
-Run `python -m pytest tests/backend/test_ocr.py -q`; unit tests use fake predictions, not real OCR.
+**2. Get the code and copy the settings file.** From the repository root:
 
-Database connection settings are in `.env` (ignored by Git). When changing the database port or credentials,
-update `DATABASE_URL` to match. Docker keeps data in a named volume;
-`docker compose stop` stops the database without deleting data. On an existing volume, changing
-`POSTGRES_PASSWORD` in `.env` does not change the database password.
+| | Command |
+|---|---|
+| Mac / Linux | `cp .env.example .env` |
+| Windows, Command Prompt | `copy .env.example .env` |
+| Windows, PowerShell | `Copy-Item .env.example .env` |
 
-Open a PostgreSQL shell:
+**3. Start it:**
 
 ```sh
-docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker compose up --build
 ```
 
-`StudentSignupRequest` in `src/backend/schemas.py` validates email, password, first/last
-name and username. Profile text is trimmed; passwords are preserved.
-The full email address is lowercased to match case-insensitive account lookups and uniqueness.
-The signup password policy is at least 8 characters, not all whitespace, and at most
-72 UTF-8 bytes to match bcrypt. Usernames allow up to 50 characters, matching PostgreSQL.
-Unknown fields (including `role`) are rejected. Student numbers are no longer collected: an optional
-`student_number` is still accepted so the current signup page keeps working, but it is ignored and never saved.
-Duplicate checks and account persistence will be added with the signup service and endpoint.
+**4. Open http://localhost:5173** once the backend log shows it is running. The API docs are at http://localhost:8000/docs.
 
-Run the backend API tests:
-
-```sh
-python -m pytest tests/backend -q
-```
-
+The first start takes several minutes because the backend image installs the OCR packages. Later starts are quick.
 CI starts a disposable PostgreSQL database for the backend job and tests a real connection through
 the health route. Locally, that integration test runs when `DATABASE_URL` is configured; otherwise
 it is skipped. The other health-route tests simulate missing configuration and connection failures.
@@ -589,133 +597,138 @@ Basic keeps its existing path (`fr/COM-316.mp3`); Advanced and Expert use
 The game plays the clip for its saved difficulty. Regenerate the audio after changing the scripts.
 Tests: `python -m pytest tests/backend/test_audio_storage.py tests/backend/test_seed_locations.py tests/backend/test_generate_audio.py -v` (seed tests need `TEST_DATABASE_URL`).
 
-### Current user API
+### What goes in `.env`
 
-`GET /api/auth/me` reads the `session` cookie and returns 200 with `email`, `first_name`, `role`, and `redirect_to`; it does not return the password hash.
-A missing, expired, or logged-out session returns 401 `"Unauthorized"`; 503 if the database is down.
-Protected routes reuse the same check with `Depends(current_user)` from `auth.py`.
+The defaults in `.env.example` work as they are for a local demo. You only need to change a value if it says so here.
 
-### Students
+| Setting | What it does | Change it? |
+|---|---|---|
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database name, user and password used the first time the database is created | Only for shared use. On an existing database volume, changing the password here does not change the stored one. |
+| `POSTGRES_PORT` | The database port on your computer | Only if 5432 is already used |
+| `DATABASE_URL` | How Python tools outside Docker reach the database. Keep it in sync with the three lines above. | Docker ignores it; compose builds its own |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The admin account made on startup if no admin exists. Default login: `admin@demo.lit` / `adminDemo2026`. Leave either blank to skip. The password can be at most 72 bytes. | Yes, before any shared use |
+| `SMTP_USERNAME`, `SMTP_APP_PASSWORD` | A Gmail account and App Password, used only to send password reset emails | Leave blank unless you test resets |
+| `FRONTEND_URL` | The address used in reset-email links | Only when not on localhost |
+| `AUDIO_DIR` | Folder for clue audio. Blank means `src/backend/audio`. | No |
 
-Students can:
+### What happens on every start
 
-- Select a language and difficulty
-- Participate in scavenger-hunt sessions
-- Complete location-based challenges
-- Earn points and achievements
-- View their progress and class leaderboard standing
+The backend runs `src/backend/startup.py` before the API starts. It applies the database migrations, adds the 11 demo locations with their GPS targets, creates the admin account, and makes any missing clue clips. Running it again changes nothing, so restarting does not duplicate data or remake clips.
 
-### Teachers
+### First start needs internet
 
-Teachers can:
+- **Advanced and Expert clips** are made on the first start with `edge-tts`, an online speech service, and saved in `src/backend/audio` so they are not made again. Basic clips are in the repository. Without internet the app still starts, a warning appears in the backend logs, and only Basic works. Restart the containers with internet to make the rest.
+- **The first photo check** downloads the OCR models once.
 
-- Create and manage classes
-- Manage student enrollment
-- Monitor student progress
-- View class-level performance
+### Playing away from campus
 
-### Administrators
+The GPS check compares the phone's location with the room. Away from campus, fake the location in Chrome: open DevTools, then More tools, then Sensors, and set a custom location of `49.94072817380431, -119.39550274685362`, which is The Commons (all COM rooms use it). The room-number check needs a photo that shows the room number, for example `COM 316`. Camera and location access work on `localhost`.
 
-Administrators manage user accounts and support system maintenance. They archive and un-archive students, teachers and classes instead of deleting them.
+### Stopping and starting again
 
-### Photo verification feedback
+- `docker compose down` stops everything and keeps the data.
+- `docker compose down -v` also deletes the database, so the next start begins from an empty one.
+- Port already in use: stop whatever uses 5173, 8000 or 5432, or change `POSTGRES_PORT` for the database.
+- After changing frontend dependencies: `docker compose run --rm frontend npm ci`, then `docker compose up --build`.
 
-The live-camera page submits the captured JPEG to `/api/game/{game_id}/answer` with the login cookie.
-While checking, submission, retake and close controls are disabled. Correct matches show server-awarded
-points and the game total on the next clue; the existing finish screen shows the total and the final time after the final location.
-The game screen shows a stopwatch that starts from the backend's `elapsed_seconds`, so a wrong phone clock doesn't change it.
-Incorrect/unreadable photos show zero awarded points and allow retaking; upload/network/OCR errors allow retry.
-This flow requires the backend verification API with `points_awarded`, `total_points` and `message` fields.
+## Run without Docker (development)
 
-## Running the frontend with Docker
+Use this to work on the code with automatic reloads. You need Python 3.12 or 3.13, Node.js 22.12 or newer, and Docker Desktop for the database.
 
-Install Docker Desktop and start it, then run from the repository root:
+**Database and backend**, from the repository root:
 
-```bash
-docker compose up --build
+```sh
+cp .env.example .env
+docker compose up -d --wait db
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r src/backend/requirements.txt
+pip install -r src/backend/requirements-ocr.txt   # needed for the photo check
+cd src/backend
+python startup.py                                  # migrations, demo data, admin, clips
+uvicorn main:app --reload
 ```
 
-Open http://localhost:5173. The React/TypeScript frontend uses Vite, and
-edits in `src/frontend/src` reload in the browser automatically.
-Stop the containers with `Ctrl+C`, or run `docker compose down`.
+On Windows use `.venv\Scripts\activate` in place of `source .venv/bin/activate`. The backend is at http://localhost:8000, with docs at http://localhost:8000/docs and a database check at `GET /api/health/db`.
 
-After changing frontend dependencies, run `docker compose run --rm frontend npm ci`
-to update the dependency volume, then rebuild with `docker compose up --build`.
+**Frontend**, in a second terminal:
 
-To run locally without Docker (Node.js 22.12+):
-
-```bash
+```sh
 cd src/frontend
 npm ci
 npm run dev
 ```
 
-To serve the production build with Nginx:
+Open http://localhost:5173. Vite sends `/api` requests to http://localhost:8000.
 
-```bash
-docker build --target production -t lost-in-translation-frontend src/frontend
-docker run --rm -p 8080:80 lost-in-translation-frontend
+Useful commands:
+
+```sh
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'   # PostgreSQL shell
+python src/backend/migrate.py                                                # apply migrations only
 ```
 
-Open http://localhost:8080.
+Room-number recognition uses PaddleOCR, which needs the extra requirements above and downloads its model weights on first use. See [the API reference](docs/api-reference.md#room-number-ocr) for what it accepts.
 
-### Backend with Docker Compose
+## Deployment notes
 
-`docker compose up --build` starts both the frontend and FastAPI backend as
-separate containers. Compose waits for the backend health check before starting
-the frontend. Open http://localhost:5173 to see `Backend says: Hello World`.
-Vite forwards `/api/` requests to `http://backend:8000` on the Compose network.
-The backend is also available at http://localhost:8000/api/hello, with API docs
-at http://localhost:8000/docs. Stop both services with `docker compose down`.
+The repository contains a development setup (`compose.yaml`). Before running it anywhere other than a personal computer:
 
-If an older standalone backend container is using port 8000, stop it first
-with `docker stop capstone-backend`.
-
-This connection applies to the development Compose setup. The standalone
-production Nginx image still needs an `/api/` proxy configured in
-`src/frontend/nginx.conf` to connect to a backend.
-
-## Backend API
-
-### Student registration
-
-`POST /api/auth/student/signup` accepts `email`, `password`, `first_name`, `last_name`
-and `username`. All fields are required. Emails are validated and
-lowercased; profile text is trimmed. Passwords keep their original whitespace and require
-at least 8 characters, some non-whitespace text, and at most 72 UTF-8 bytes.
-Usernames allow up to 50 characters. Extra fields are rejected, except `student_number`:
-it is still accepted while the signup page sends it, but ignored and never saved (to be removed in M2).
-
-Success returns **201** with `{"id": "<user UUID>", "role": "student"}`.
-The frontend can then send the student to login; signup does not create a session.
-Errors: **409** `"Account details already in use"` for duplicate email or username;
-**422** for invalid input; **503** `"Database unavailable"` for database failures.
-
-`registration.create_student` saves validated signup fields in PostgreSQL with role `student`
-and the existing bcrypt password hash. User and student rows commit together; a duplicate
-email or username raises `DuplicateStudentAccount` without leaving partial data.
-Migration `024_optional_student_number.sql` makes `students.student_number` optional and clears every saved
-student number (client privacy request). The column is kept for now so older test data still works.
-Registration tests use a temporary schema in `TEST_DATABASE_URL` (or local `DATABASE_URL`).
-The endpoint passes validated fields with `create_student(**request.model_dump())`.
-After installing backend dependencies and running `python src/backend/migrate.py`, try
-signup through `http://localhost:8000/docs`. Run endpoint tests with
-`python -m pytest tests/backend/test_student_signup.py -q`.
+- Change `POSTGRES_PASSWORD`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and never commit `.env`.
+- Serve the site over **HTTPS**. Camera and location access need HTTPS (or `localhost`), and the login cookie is a Secure cookie.
+- Set `FRONTEND_URL` to the public address and fill in the Gmail App Password settings if password reset emails are needed.
+- Keep `src/backend/audio` on persistent storage, and back up the `postgres_data` volume.
+- The frontend has a production image (`docker build --target production -t lost-in-translation-frontend src/frontend`), but its `nginx.conf` returns 503 for `/api` until a proxy to the backend is added there. The Compose setup runs the Vite development server instead.
 
 ## Testing
 
-The project uses:
+```sh
+python -m pytest tests/backend            # backend
+cd src/frontend && npm test               # frontend
+```
 
-- **Vitest** and **React Testing Library** for frontend components and behaviour
-- **PyTest** for backend functionality
+- Backend tests use Pytest and fake the database where they can. Tests that need a real database use temporary schemas and run when `TEST_DATABASE_URL` is set; otherwise they skip.
+- Frontend tests use Vitest and React Testing Library.
+- Each requirement has a positive and a negative test case. The requirements and test cases are in [the project proposal](docs/Proposal/499%20-%20Team%207%20Project%20Proposal%20-%20Revised.md).
+- GitHub Actions runs both suites on pull requests to `main`.
+- OCR unit tests use fake predictions, not real photos.
 
-Testing focuses on:
+## Project structure
 
-- Core gameplay
-- Authentication
-- Data handling
-- User interactions
+```
+src/
+  backend/                 FastAPI app, one module per feature
+    main.py                app and router setup
+    startup.py             migrations, demo data, admin and clips on start
+    migrate.py             applies migrations
+    migrations/            numbered SQL files
+    utils/                 shared code: OCR, scoring, seeding, audio, passwords
+    audio/                 clue clips: <language>/<building>-<room>.mp3
+  frontend/
+    src/pages/             full screens (login, student, teacher, admin, game)
+    src/components/        one component per file
+    src/api/               calls to the backend
+tests/
+  backend/                 Pytest
+  frontend/                Vitest
+docs/
+  api-reference.md         every route and feature in detail
+  design/                  database, DFDs, architecture, mockups, design notes
+  Proposal/                requirements and test cases
+compose.yaml               database, backend and frontend
+.env.example               settings template
+```
 
+## More documentation
+
+- [API and backend reference](docs/api-reference.md): every endpoint, its errors and its tests
+- [Database setup and design](docs/design/database.md) and [the schema plan](docs/design/database-schema-plan.md)
+- [Game difficulties](docs/design/game-difficulties.md), [location clues](docs/design/location-clues.md) and [GPS location](docs/design/gps-location.md)
+- [Project proposal](docs/Proposal/499%20-%20Team%207%20Project%20Proposal%20-%20Revised.md)
+
+## Design assets
+
+The badges, profile icons and mockups are original art made with Claude (an AI assistant by Anthropic), based on our team's ideas and feedback. No icon libraries, clip art or outside images were used, and all fonts are from Google Fonts under the SIL Open Font License. See [design assets](docs/design/design-assets.md) for where each asset came from and its license.
 
 ## Team
 
@@ -724,26 +737,3 @@ Testing focuses on:
 - Madiba Burks Magara
 - Ashish Nayak
 - Dan Rukundo
-
-### GPS validation for game answers
-
-`POST /api/game/{game_id}/answer` requires query parameters `latitude`, `longitude`,
-`accuracy` (positive metres), and `captured_at` (ISO 8601 with timezone), alongside the
-existing raw image body. The server checks the current spot's stored coordinates and
-radius before photo recognition. Stale/future, inaccurate, outside-radius, or invalid
-readings return 422 without changing attempts, points, or progress. Missing target
-configuration returns 503. Target coordinates are never returned to the student.
-After seeding demo locations, configure targets with
-`python -m utils.seed_target_coordinates` from `src/backend` (or run it in the backend
-container). The photo submission page requests a fresh, high-accuracy browser location
-on each submission, then sends the photo with these GPS fields. Allow location access;
-denied permission, unavailable location, or a 10-second timeout keeps the photo for retry.
-Camera and location access require HTTPS or localhost.
-
-To test locally in Chrome, open DevTools → More tools → Sensors and select a custom
-location matching a seeded target. Submit a freshly captured photo; then retry with a
-faraway location or blocked location permission. Outside-radius readings must not award
-points, and blocked permission must prevent upload. The backend remains responsible for
-GPS accuracy/freshness checks and photo verification.
-
-After five minutes on the same clue, students receive a text hint based on a fresh GPS reading: within 10 metres is close, and farther away is too far. The timer resets when the clue is completed or skipped and continues while the student is away from the game. Location permission and a reading accurate to 10 metres are required; students can retry if the reading is unavailable or inaccurate. Hint audio is not yet included.
