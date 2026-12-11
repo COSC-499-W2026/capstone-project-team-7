@@ -112,7 +112,11 @@ def test_rankings_use_completed_language_scores_and_equipped_icons(enrollment_db
     assert client.get(url).status_code == 401
 
 
-def test_removed_students_leave_the_leaderboard(enrollment_db, client):
+@pytest.mark.parametrize("hide_classmate", [
+    "UPDATE class_enrollments SET status = 'unenrolled', unenrolled_at = now() WHERE student_id = %s",
+    "UPDATE users SET archived_at = now() WHERE id = %s",
+], ids=["removed", "archived"])
+def test_removed_or_archived_students_leave_the_leaderboard(enrollment_db, client, hide_classmate):
     app.dependency_overrides.clear()
     url = f"/api/student/classes/{enrollment_db}/leaderboard"
     with get_connection() as db:
@@ -124,8 +128,7 @@ def test_removed_students_leave_the_leaderboard(enrollment_db, client):
         for student in (learner, classmate):
             db.execute("INSERT INTO class_enrollments (class_id, student_id) VALUES (%s, %s)",
                        (enrollment_db, student))
-        db.execute("""UPDATE class_enrollments SET status = 'unenrolled', unenrolled_at = now()
-            WHERE student_id = %s""", (classmate,))
+        db.execute(hide_classmate, (classmate,))
     login(client)
     response = client.get(url)
     assert response.status_code == 200

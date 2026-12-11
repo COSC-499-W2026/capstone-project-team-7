@@ -7,8 +7,12 @@ from database import get_connection
 
 # Coordinates are not saved yet: the locations table has no latitude/longitude columns
 # until the GPS work adds them. They're kept here so nobody has to look them up again.
+
+# One point for the whole building: the GPS radius covers The Commons, and the room photo tells rooms apart.
+COMMONS_COORDINATES = (49.94072817380431, -119.39550274685362)
+
 LOCATIONS = [
-    {"building": "COM", "room_number": "316", "coordinates": (49.94072817380431, -119.39550274685362),
+    {"building": "COM", "room_number": "316", "coordinates": COMMONS_COORDINATES,
      "fr": ("trois cent seize", "Au niveau 3 du bâtiment The Commons."),
      "advanced": "Trouvez le bâtiment The Commons. Montez au troisième étage. Cherchez la salle {number}.",
      "expert": (
@@ -48,6 +52,54 @@ LOCATIONS = [
          "Elle utilise un crayon par jour pendant une semaine, puis en prête six à son voisin. "
          "Sur la porte, le chiffre de l’étage est suivi du nombre de crayons utilisés, "
          "puis du nombre de crayons prêtés. Quelle est la salle ?"
+     )},
+    {"building": "COM", "room_number": "005", "coordinates": COMMONS_COORDINATES,
+     "fr": ("zéro zéro cinq", "Au sous-sol du bâtiment The Commons, dans un espace d’étude."),
+     "advanced": "Trouvez le bâtiment The Commons. Allez au sous-sol. Cherchez l’espace d’étude, salle {number}.",
+     "expert": (
+         "Au sous-sol de The Commons, une étudiante réserve un espace d’étude. "
+         "Elle apporte deux cahiers le lundi et trois cahiers le mardi. Sur la porte, "
+         "deux zéros sont suivis du nombre total de cahiers. Quelle est la salle ?"
+     )},
+    {"building": "COM", "room_number": "006", "coordinates": COMMONS_COORDINATES,
+     "fr": ("zéro zéro six", "Au sous-sol du bâtiment The Commons, dans un espace d’étude."),
+     "advanced": "Trouvez le bâtiment The Commons. Allez au sous-sol. Cherchez l’espace d’étude, salle {number}.",
+     "expert": (
+         "Au sous-sol de The Commons, un groupe occupe un espace d’étude. "
+         "Ils sont trois et chacun apporte deux stylos. Sur la porte, "
+         "deux zéros sont suivis du nombre total de stylos. Quelle est la salle ?"
+     )},
+    {"building": "COM", "room_number": "108", "coordinates": COMMONS_COORDINATES,
+     "fr": ("cent huit", "Au niveau 1 du bâtiment The Commons, dans un espace d’étude."),
+     "advanced": "Trouvez le bâtiment The Commons. Allez au premier étage. Cherchez l’espace d’étude, salle {number}.",
+     "expert": (
+         "Au premier étage de The Commons, un étudiant travaille dans un espace d’étude. "
+         "Il lit quatre pages le matin, puis quatre pages le soir. Sur la porte, "
+         "le chiffre de l’étage est suivi d’un zéro, puis du nombre total de pages. Quelle est la salle ?"
+     )},
+    {"building": "COM", "room_number": "109", "coordinates": COMMONS_COORDINATES,
+     "fr": ("cent neuf", "Au niveau 1 du bâtiment The Commons, dans un espace d’étude."),
+     "advanced": "Trouvez le bâtiment The Commons. Allez au premier étage. Cherchez l’espace d’étude, salle {number}.",
+     "expert": (
+         "Au premier étage de The Commons, trois étudiantes réservent un espace d’étude. "
+         "Chacune apporte trois fruits. Sur la porte, le chiffre de l’étage est suivi d’un zéro, "
+         "puis du nombre total de fruits. Quelle est la salle ?"
+     )},
+    {"building": "COM", "room_number": "118", "coordinates": COMMONS_COORDINATES,
+     "fr": ("cent dix-huit", "Au niveau 1 du bâtiment The Commons, dans un espace d’étude."),
+     "advanced": "Trouvez le bâtiment The Commons. Allez au premier étage. Cherchez l’espace d’étude, salle {number}.",
+     "expert": (
+         "Au premier étage de The Commons, un espace d’étude contient trois tables. "
+         "Il y a six chaises autour de chaque table. Sur la porte, le chiffre de l’étage "
+         "est suivi du nombre total de chaises. Quelle est la salle ?"
+     )},
+    {"building": "COM", "room_number": "119", "coordinates": COMMONS_COORDINATES,
+     "fr": ("cent dix-neuf", "Au niveau 1 du bâtiment The Commons, dans un espace d’étude."),
+     "advanced": "Trouvez le bâtiment The Commons. Allez au premier étage. Cherchez l’espace d’étude, salle {number}.",
+     "expert": (
+         "Au premier étage de The Commons, un espace d’étude a dix chaises rouges "
+         "et neuf chaises bleues. Sur la porte, le chiffre de l’étage "
+         "est suivi du nombre total de chaises. Quelle est la salle ?"
      )},
 ]
 

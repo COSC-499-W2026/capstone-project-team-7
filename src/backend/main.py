@@ -4,6 +4,8 @@ import psycopg
 from fastapi import FastAPI, HTTPException
 
 from admin import router as admin_router
+from admin_account_edit import router as admin_account_edit_router
+from admin_classes import router as admin_classes_router
 from admin_creation import router as admin_creation_router
 from admin_deletion import router as admin_deletion_router
 from auth import router as auth_router
@@ -53,6 +55,8 @@ app.include_router(icon_store_router)
 app.include_router(admin_enrollment_router)
 app.include_router(teacher_approval_router)
 app.include_router(admin_router)
+app.include_router(admin_account_edit_router)
+app.include_router(admin_classes_router)
 app.include_router(admin_creation_router)
 app.include_router(admin_deletion_router)
 app.include_router(teacher_access_router)
